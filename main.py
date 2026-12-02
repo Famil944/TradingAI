@@ -190,9 +190,10 @@ async def main(*, session_minutes=None, session_end=None):
     from services.otc_rsi_shadow import RSIShadow
     from services.otc_exhaustion_shadow import ExhaustionShadow, ShadowObservers
     from services.otc_m1_cycles_shadow import M1Shadow
-    service.early_observer = ShadowObservers(RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT))
+    from services.otc_quality_shadow import QualityShadow
+    service.early_observer = ShadowObservers(RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT))
     rsi_shadow_task = asyncio.create_task(service.early_observer.run(service, cycles))
-    logging.getLogger(__name__).info("Shadow enabled: RSI2/exhaustion M2 and S1-S5 M1; independent of live M1 delivery")
+    logging.getLogger(__name__).info("Shadow enabled: RSI2/exhaustion M2, S1-S5 M1 and quality paired 3v4; no research delivery")
     from services.otc_strategies_live import LiveStrategyPublisher
     strategy_engine = LiveStrategyPublisher(
         ROOT, subscriber_relay=subscriber_relay

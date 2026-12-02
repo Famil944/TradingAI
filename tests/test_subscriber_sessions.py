@@ -1,5 +1,6 @@
 """Hourly opt-in subscriber sessions; no trading-strategy or owner path modifications."""
 import tempfile
+import time
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -136,7 +137,7 @@ class SessionRelayTests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_profile_list_only_uses_opted_in_updates(self):
         with tempfile.TemporaryDirectory() as folder:
             store = Subscribers(Path(folder) / "users.db")
-            t = at()
+            t = time.time()
             approved(store, t)
             store.record_interaction(42, "Тест <User>", "", "tester42", now=t)
             message = SimpleNamespace(answer=AsyncMock(), edit_text=AsyncMock())

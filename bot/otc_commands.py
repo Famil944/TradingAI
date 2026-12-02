@@ -97,6 +97,7 @@ def menu(chat_id, expanded=False):
                  InlineKeyboardButton(text="💡 Предложения", callback_data="c:queue")],
                 [InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
                  InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")],
+                [InlineKeyboardButton(text="🧪 Качество · 3/4 попытки", callback_data="otc:quality:all:all")],
                 [InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")],
                 [InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")],
                 [InlineKeyboardButton(text="⚙️ Дополнительно", callback_data="otc:more"),
@@ -151,6 +152,7 @@ def menu(chat_id, expanded=False):
     ])
     rows.append([InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
                  InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")])
+    rows.append([InlineKeyboardButton(text="🧪 Качество · 3/4 попытки", callback_data="otc:quality:all:all")])
     rows.append([InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")])
     rows.append([InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")])
     if expanded:
@@ -611,6 +613,22 @@ async def callback(query: types.CallbackQuery):
              InlineKeyboardButton(text="Виртуальный баланс", callback_data="otc:wallet:show")],
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
+        return
+    if action == "quality":
+        from services.otc_quality_shadow import report, STRATEGIES
+        if len(parts) != 4 or parts[2] not in ("all",)+STRATEGIES or parts[3] not in ("all","nearhour"):
+            await query.answer("Неизвестный выбор")
+            return
+        selected, segment = parts[2:]
+        await query.answer()
+        text = await asyncio.to_thread(report, ROOT, selected, segment=segment)
+        await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=code, callback_data=f"otc:quality:{code}:{segment}") for code in STRATEGIES],
+            [InlineKeyboardButton(text="Все S", callback_data=f"otc:quality:all:{segment}"),
+             InlineKeyboardButton(text="Все часы", callback_data=f"otc:quality:{selected}:all"),
+             InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:quality:{selected}:nearhour")],
+            [InlineKeyboardButton(text="🔄 Обновить", callback_data=query.data),
+             InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
         return
     if action == "m1shadow":
         from services.otc_m1_cycles_shadow import report, STRATEGIES
