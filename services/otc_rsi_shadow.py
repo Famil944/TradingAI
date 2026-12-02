@@ -93,6 +93,7 @@ class RSIShadow(EarlyLeadObserver):
         self.sampler = TickSampler()
         self.snapshot = None
         self.last_entry = None
+        self.next_scan_at = 0
         self.next_flush = 0
         self.sampler.register(self.journal.pending_future(clock()), clock())
 
@@ -105,9 +106,10 @@ class RSIShadow(EarlyLeadObserver):
         if not (session.running() and cycles.enabled and session.transport == 'live'
                 and self.snapshot is not None and 15 <= entry-now <= 20):
             return
-        if self.last_entry == entry:
+        if self.last_entry == entry and now < self.next_scan_at:
             return
         self.last_entry = entry
+        self.next_scan_at = now + 1
         h, a, q, end = self.snapshot
         frozen = ({s: list(b) for s, b in h.items()}, dict(a), dict(q), end)
         rows = await asyncio.to_thread(self.candidate_rows, frozen, now)

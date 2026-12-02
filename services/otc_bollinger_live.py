@@ -1,5 +1,6 @@
 """Read-only three-attempt Bollinger plans. No orders or stake escalation."""
 
+from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES, EXCLUDED_SYMBOLS
 
 import asyncio
@@ -216,6 +217,7 @@ class CycleJournal(PreviewJournal):
 class BollingerCycles(MLPreview):
     label = "Боллинджер ×3"
     planning_window = (MIN_LEAD, MAX_LEAD)
+    retry_planning_window = True
 
     def __init__(self, journal, clock=time.time, subscriber_relay=None):
         super().__init__(journal, None, clock)
@@ -228,6 +230,8 @@ class BollingerCycles(MLPreview):
         self.sampler = TickSampler()
         self.next_flush = 0
         self.card_cache = {}
+        self.edit_retry = EditRetry()
+        self.uneditable_cards = set()
         from services.otc_virtual_wallet import VirtualWallet
 
         self.wallet = VirtualWallet(journal.path.with_name("virtual-wallet.db"))
@@ -455,11 +459,15 @@ class BollingerCycles(MLPreview):
                     )
 
     async def update_cards(self, bot, chat_id):
+        if not self.edit_retry.ready(self.clock()):
+            return
         with closing(sqlite3.connect(self.journal.path)) as db:
             rows = db.execute(
                 "SELECT id,message_id,evidence,outcome FROM predictions WHERE message_id IS NOT NULL"
             ).fetchall()
         for identifier, message_id, evidence, result in rows:
+            if message_id in self.uneditable_cards:
+                continue
             plan = json.loads(evidence)
             outcomes = self.card_cache.get(identifier)
             if plan.get("recovered_unknown_at") and plan.get("attempt_outcomes"):
@@ -492,13 +500,20 @@ class BollingerCycles(MLPreview):
                     ),
                     3,
                 )
+                self.edit_retry.success()
                 self.card_cache[cache_key] = text
                 if result != "PENDING":
                     await asyncio.to_thread(self.journal.card_updated, identifier)
             except Exception as exc:
                 if "message is not modified" in str(exc).lower():
+                    self.edit_retry.success()
                     self.card_cache[cache_key] = text
                     if result != "PENDING":
                         await asyncio.to_thread(self.journal.card_updated, identifier)
+                elif edit_unavailable(exc):
+                    self.uneditable_cards.add(message_id)
+                    logger.warning("Owner card is no longer editable; other updates continue")
                 else:
-                    logger.warning("Bollinger card update: %s", type(exc).__name__)
+                    self.edit_retry.failed(self.clock(), exc)
+                    logger.warning("Bollinger card update deferred: %s", type(exc).__name__)
+                    break

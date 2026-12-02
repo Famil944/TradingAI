@@ -4,6 +4,7 @@ Candidates are produced prospectively by the existing causal research engine.
 A candidate only becomes a LIVE forecast after Telegram confirms delivery
 *before* entry. Older research candidates remain research, never backfilled.
 """
+from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES
 
 import asyncio
@@ -355,6 +356,8 @@ class LiveStrategyPublisher:
         self.archive_path = self.root / "data" / "market-history.db"
         self.started_at = self.clock()
         self._last_settlement = 0
+        self.edit_retry = EditRetry()
+        self.uneditable_cards = set()
         self.subscriber_relay = subscriber_relay
         self.snapshot_provider = None
         self._diagnostic = {key: 0 for key in (
@@ -557,9 +560,13 @@ class LiveStrategyPublisher:
                 LOG.warning("Strategy settlement skipped: %s", type(exc).__name__)
 
     async def update_owner_cards(self, bot, owner):
+        if not self.edit_retry.ready(self.clock()):
+            return
         rows = await asyncio.to_thread(self.journal.cards)
         from services.otc_public_stats import METHOD_LABELS
         for row in rows:
+            if row["message_id"] in self.uneditable_cards:
+                continue
             try:
                 attempts = json.loads(row["attempts_json"] or "[]")
                 signal = dict(
@@ -574,18 +581,25 @@ class LiveStrategyPublisher:
                 sig = hashlib.sha256(content.encode()).hexdigest()
                 if sig == row["card_sha"]:
                     continue
-                await bot.edit_message_text(
+                await asyncio.wait_for(bot.edit_message_text(
                     content, chat_id=owner, message_id=row["message_id"],
                     parse_mode=None,
-                )
+                ), 3)
+                self.edit_retry.success()
                 await asyncio.to_thread(self.journal.card_edited, row["id"], sig)
             except Exception as exc:
                 if "message is not modified" in str(exc).lower():
+                    self.edit_retry.success()
                     await asyncio.to_thread(
                         self.journal.card_edited, row["id"], sig
                     )
+                elif edit_unavailable(exc):
+                    self.uneditable_cards.add(row["message_id"])
+                    LOG.warning("Owner strategy card is no longer editable; other updates continue")
                 else:
-                    LOG.warning("Strategy card update: %s", type(exc).__name__)
+                    self.edit_retry.failed(self.clock(), exc)
+                    LOG.warning("Strategy card update deferred: %s", type(exc).__name__)
+                    break
 
     async def run(self, bot, owner, session=None, cycles=None):
         self.snapshot_provider = lambda: getattr(cycles, "snapshot", None)

@@ -402,6 +402,7 @@ class MLPreview:
         self.enabled = True
         self.snapshot = None
         self.attempted = None
+        self.next_planning_at = 0
         self.planning = None
         self.audit_journal = None
         if runtime is not None:
@@ -669,9 +670,11 @@ class MLPreview:
                     entry = int(now) // 60 * 60 + 60
                     if (self.snapshot and self.enabled
                             and self.planning_window[0] <= entry - now <= self.planning_window[1]
-                            and self.attempted != entry
+                            and (self.attempted != entry or (getattr(self, "retry_planning_window", False)
+                                 and now >= self.next_planning_at))
                             and (self.planning is None or self.planning.done())):
                         self.attempted = entry
+                        self.next_planning_at = now + 1
                         self.planning = asyncio.create_task(self.plan(bot, chat_id, self.snapshot))
                 except Exception:
                     logger.exception("Preview planning loop failed")

@@ -4,6 +4,7 @@ Never opens the owner's wallet and never copies the owner's Telegram message.
 Joining a public Telegram channel is handled by Telegram; this store is for
 people who send /start to the bot in a private chat.
 """
+from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import ACTIVE_TIMEFRAMES
 
 import asyncio
@@ -646,6 +647,8 @@ class SubscriberRelay:
         self.require_sessions = require_sessions
         self._last_notice_check = 0.0
         self._send_slots = asyncio.Semaphore(20)
+        self._edit_retries = {}
+        self._uneditable_cards = set()
 
     def _eligible(self, chat_id, joined_at, row):
         now = self.clock()
@@ -771,13 +774,19 @@ class SubscriberRelay:
                         self.store.delivered, chat_id, row["id"]
                     )
                     if already:
+                        if (chat_id, already[0]) in self._uneditable_cards:
+                            continue
                         if already[1] == row["outcome"] and already[2] == content_sha:
                             continue
+                        retry = self._edit_retries.setdefault(chat_id, EditRetry())
+                        if not retry.ready(self.clock()):
+                            continue
                         try:
-                            await bot.edit_message_text(
+                            await asyncio.wait_for(bot.edit_message_text(
                                 safe_text, chat_id=chat_id,
                                 message_id=already[0], parse_mode=None,
-                            )
+                            ), 3)
+                            retry.success()
                             await asyncio.to_thread(
                                 self.store.saved, chat_id, row["id"],
                                 already[0], row["outcome"], content_sha,
@@ -787,14 +796,19 @@ class SubscriberRelay:
                             break
                         except TelegramBadRequest as exc:
                             if "message is not modified" in str(exc).lower():
+                                retry.success()
                                 await asyncio.to_thread(
                                     self.store.saved, chat_id, row["id"],
                                     already[0], row["outcome"], content_sha,
                                 )
+                            elif edit_unavailable(exc):
+                                self._uneditable_cards.add((chat_id, already[0]))
                             else:
+                                retry.failed(self.clock(), exc)
                                 LOG.warning("Subscriber edit rejected for %d", chat_id)
                         except Exception as exc:
-                            LOG.warning("Subscriber edit failed: %s", type(exc).__name__)
+                            retry.failed(self.clock(), exc)
+                            LOG.warning("Subscriber edit deferred: %s", type(exc).__name__)
                         continue
                     if (
                         not self.store.allows_timeframe(chat_id, row["seconds"])

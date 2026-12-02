@@ -99,6 +99,10 @@ class OTCSession:
         self._repair_last = {}
         self._repair_count = 0
         self._repair_window = self.clock()
+        self._repair_tokens = 5.0
+        self._repair_refill_at = self.clock()
+        self._repair_waiting = set()
+        self._repair_registry = None
         self._rotation_selected_at = {}
         self._rotation_last_removed = {}
         self._rotation_last_candle = {}
@@ -283,6 +287,10 @@ class OTCSession:
             self._repair_last.clear()
             self._repair_count = 0
             self._repair_window = self.clock()
+            self._repair_tokens = 5.0
+            self._repair_refill_at = self.clock()
+            self._repair_waiting.clear()
+            self._repair_registry = None
             self._rotation_selected_at.clear()
             self._rotation_last_removed.clear()
             self._rotation_last_candle.clear()
@@ -846,21 +854,31 @@ class OTCSession:
         if not HISTORY_RECOVERY_ENABLED:
             return
         now = self.clock()
-        # Bound request use without permanently disabling repair in long sessions.
+        if self._repair_registry is not tasks:
+            self._repair_registry = tasks
+            self._repair_waiting.clear()
+        self._repair_waiting.intersection_update(history)
+        self._repair_waiting.add(symbol)
+        # Five initial repairs, then one token every 80 seconds: at most 50/hour.
+        # Pace scarce requests across the hour instead of exhausting them early.
         if now - self._repair_window >= 3600:
             self._repair_window = now
             self._repair_count = 0
-        if (
-            self._repair_count >= 50
-            or now - self._repair_last.get(symbol, float("-inf")) < 60
-        ):
-            return
-        existing = tasks.get(symbol)
-        if existing is not None and not existing.done():
-            return
-        self._repair_last[symbol] = now
-        self._repair_count += 1
-        tasks[symbol] = asyncio.create_task(self._repair_history(symbol, history))
+        self._repair_tokens = min(5.0, self._repair_tokens + max(0, now-self._repair_refill_at)/80)
+        self._repair_refill_at = now
+        for target in sorted(self._repair_waiting, key=lambda s: (self._repair_last.get(s,float("-inf")),s)):
+            if self._repair_count >= 50 or self._repair_tokens < 1:
+                break
+            if now-self._repair_last.get(target,float("-inf")) < 60:
+                continue
+            existing = tasks.get(target)
+            if existing is not None and not existing.done():
+                continue
+            self._repair_waiting.discard(target)
+            self._repair_last[target] = now
+            self._repair_count += 1
+            self._repair_tokens -= 1
+            tasks[target] = asyncio.create_task(self._repair_history(target, history))
 
     async def _rotation_activity(self, now):
         paths = []
@@ -877,6 +895,13 @@ class OTCSession:
         if activity is None:
             return None
         protected, recent = activity
+        # Keep the quote subscription through pending shadow endpoints too,
+        # including the fourth attempt; expiry automatically releases the pair.
+        shadow = getattr(self, "early_observer", None)
+        for observer in getattr(shadow, "observers", (shadow,) if shadow else ()):
+            targets = getattr(getattr(observer, "sampler", None), "targets", {})
+            protected.update(symbol for symbol, times in targets.items()
+                             if any(target >= now - 2 for target in times))
         if self.db:
             protected.update(r["symbol"] for r in await db_call(self.db.pending))
         return protected, recent
