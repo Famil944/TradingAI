@@ -91,3 +91,36 @@ def test_report_counts_full_losses_and_equal_stake_pnl(tmp_path):
     assert "-2.08 ед." in text
     assert "отобрано 0/0" in report(tmp_path,now=72500,segment="nearhour")
     assert len(text)<4096
+
+
+def test_history_recovery_is_audited_and_preserves_ticks(tmp_path):
+    import sqlite3
+    from services.otc_quality_recovery import recover_history, load_evidence
+    engine=QualityShadow(tmp_path,clock=lambda:71980)
+    engine.journal.record([row()])
+    engine.journal.candidates.samples([("A",72000,72000,72000,100)])
+    with sqlite3.connect(tmp_path/"data"/"market-history.db") as db:
+        db.execute("CREATE TABLE bars(symbol,time,open,first_observed,last_observed,source,revisions)")
+        db.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?,?)",[
+            ("A",72000,999,72400,72400,"otcharts_history",0),
+            ("A",72060,99,72400,72400,"otcharts_history",0),
+            ("A",72120,98,72400,72400,"otcharts_history",1),
+            ("A",72180,97,72400,72400,"tick",0),
+            ("A",72240,101,72400,72400,"otcharts_history",0)])
+    result=recover_history(tmp_path,72500)
+    assert result["results"][0][-1]=="UNKNOWN"
+    _,p,recovered=load_evidence(tmp_path,72500)
+    assert p[("A",72000)]==100
+    assert ("A",72120) not in p and ("A",72180) not in p
+    assert recovered=={("A",72060),("A",72240)}
+    with sqlite3.connect(tmp_path/"data"/"market-history.db") as db:
+        db.execute("UPDATE bars SET revisions=0,source='otcharts_history'")
+    result=recover_history(tmp_path,72501)
+    assert result["results"][0][-2:]==("LOSS","WIN")
+    assert recover_history(tmp_path,72502)["points_saved"]==0
+    with sqlite3.connect(tmp_path/"data"/"quality-shadow.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM samples").fetchone()[0]==1
+    text=report(tmp_path,now=72502)
+    assert "Из них расчёт по историческим ценам: 1" in text
+    assert len(text)<4096
+    assert load_evidence(tmp_path,72499)[2]==set()

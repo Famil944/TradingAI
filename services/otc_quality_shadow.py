@@ -10,7 +10,7 @@ from services.otc_m1_cycles_shadow import candidates as base_candidates, STRATEG
 from services.otc_rsi_shadow import RSIShadow
 from services.otc_strategy import aggregate, ema
 from services.otc_strategies_live import evaluate_cycle, RECOVERY_GRACE
-from services.otc_validation_report import load
+from services.otc_quality_recovery import load_evidence
 
 VERSION = "quality-paired-3v4-v1"
 VARIANTS = {"base": "Без фильтра", "regime": "Режим рынка",
@@ -149,7 +149,7 @@ def rate(counts):
 
 def report(root, strategy="all", now=None, *, segment="all"):
     now = time.time() if now is None else now
-    rows,prices = load(Path(root)/"data"/QualityShadow.filename,0,now)
+    rows,prices,recovered = load_evidence(root,now)
     rows = [r for r in rows if r.get("version") in {VERSION+":"+s for s in STRATEGIES}
             and strategy in ("all",r["experiment"]["strategy"])
             and (segment == "all" or int(r["entry_at"]%3600//60) >= 55)]
@@ -167,17 +167,23 @@ def report(root, strategy="all", now=None, *, segment="all"):
         for limit in (3,4):
             c,stages = Counter(),Counter()
             pnl = 0
+            history_count = 0
             for row in selected:
                 states,state = evaluate(row,prices,now,limit)
                 c[state]+=1
+                if any((row["symbol"],row["entry_at"]+60*i) in recovered for i in range(len(states)+1)):
+                    history_count += 1
                 if state == "WIN": stages[len(states)]+=1
                 if state in ("WIN","LOSS","DRAW"):
                     pnl += sum(row["payout"]/100 if s=="WIN" else -1 if s=="LOSS" else 0 for s in states)
             lines.append(f"×{limit}: WR {rate(c)} · ✅{c['WIN']} ❌{c['LOSS']} · ⏳{c['PENDING']} ➖{c['DRAW']} ❔{c['UNKNOWN']}")
+            if history_count:
+                lines.append(f"Из них расчёт по историческим ценам: {history_count}")
             lines.append("Победы: "+" / ".join(f"{i}: {stages[i]}" for i in range(1,limit+1)))
             lines.append(f"Модель равной ставки: {pnl:+.2f} ед. (только известные циклы)")
         lines.append("")
-    lines += ["WR = WIN/(WIN+LOSS). UNKNOWN не превращается в проигрыш или победу.",
+    lines += ["WR = WIN/(WIN+LOSS); включает явно отмеченное восстановление по истории.",
+              "История — модель фиксированного цикла, не доказательство исполнения попыток.",
               "Повтор после LOSS; WIN, ничья или ❔ останавливают цикл.",
               "Выплата в модели фиксирована при прогнозе; это не результат счёта.",
               "Четвёртая попытка увеличивает возможный убыток. Попытки зависимы.",
