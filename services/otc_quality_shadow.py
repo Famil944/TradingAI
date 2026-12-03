@@ -147,16 +147,18 @@ def rate(counts):
     return f"{100*counts['WIN']/known:.1f}%" if known else "—"
 
 
-def report(root, strategy="all", now=None, *, segment="all"):
+def report(root, strategy="all", now=None, *, segment="all",
+           version=VERSION, variants=None, filename="quality-shadow.db", title="🧪 Качество · 3 / 4 попытки"):
+    variants = VARIANTS if variants is None else variants
     now = time.time() if now is None else now
-    rows,prices,recovered = load_evidence(root,now)
-    rows = [r for r in rows if r.get("version") in {VERSION+":"+s for s in STRATEGIES}
+    rows,prices,recovered = load_evidence(root,now,filename)
+    rows = [r for r in rows if r.get("version") in {version+":"+s for s in STRATEGIES}
             and strategy in ("all",r["experiment"]["strategy"])
             and (segment == "all" or int(r["entry_at"]%3600//60) >= 55)]
-    lines = ["🧪 Качество · 3 / 4 попытки", "M1 · "+("S1–S5" if strategy=="all" else strategy),
+    lines = [title, "M1 · "+("S1–S5" if strategy=="all" else strategy),
              "Одинаковые входы и направление · отдельный фон",
              "Входы на 55–59 минуте часа" if segment == "nearhour" else "Все минуты часа", ""]
-    for arm,label in VARIANTS.items():
+    for arm,label in variants.items():
         selected = [r for r in rows if r["arms"].get(arm)]
         first = Counter()
         for row in selected:

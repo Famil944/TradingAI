@@ -345,9 +345,10 @@ def reconcile_unknown(row, prices, now, archive_path=None):
 
 class LiveStrategyPublisher:
     def __init__(
-        self, root, *, clock=time.time, journal=None, subscriber_relay=None
+        self, root, *, clock=time.time, journal=None, subscriber_relay=None, paused_methods=()
     ):
         self.root = Path(root)
+        self.paused_methods = frozenset(paused_methods)
         self.clock = clock
         self.journal = journal or LiveStrategyJournal(
             self.root / "data" / "community-live.db"
@@ -380,6 +381,7 @@ class LiveStrategyPublisher:
             return
         now = self.clock()
         rows = await asyncio.to_thread(candidate_list, self.candidate_path, now)
+        rows = [r for r in rows if r["experiment"]["method"] not in self.paused_methods]
         self._diagnostic["candidates"] += len(rows)
         self._report_diagnostic()
         # Stable, explicitly configured tie-break, not a claimed accuracy score.

@@ -614,8 +614,10 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action == "quality":
+    if action in ("quality", "dmiquality"):
         from services.otc_quality_shadow import report, STRATEGIES
+        if action == "dmiquality":
+            from services.otc_dmi_shadow import report
         if len(parts) != 4 or parts[2] not in ("all",)+STRATEGIES or parts[3] not in ("all","nearhour"):
             await query.answer("Неизвестный выбор")
             return
@@ -623,10 +625,12 @@ async def callback(query: types.CallbackQuery):
         await query.answer()
         text = await asyncio.to_thread(report, ROOT, selected, segment=segment)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=code, callback_data=f"otc:quality:{code}:{segment}") for code in STRATEGIES],
-            [InlineKeyboardButton(text="Все S", callback_data=f"otc:quality:all:{segment}"),
-             InlineKeyboardButton(text="Все часы", callback_data=f"otc:quality:{selected}:all"),
-             InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:quality:{selected}:nearhour")],
+            [InlineKeyboardButton(text=code, callback_data=f"otc:{action}:{code}:{segment}") for code in STRATEGIES],
+            [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
+             InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
+             InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
+            [InlineKeyboardButton(text="🧪 Новый ADX/DMI" if action == "quality" else "🧪 Первый тест",
+                                  callback_data="otc:dmiquality:all:all" if action == "quality" else "otc:quality:all:all")],
             [InlineKeyboardButton(text="🔄 Обновить", callback_data=query.data),
              InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
         return

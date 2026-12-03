@@ -1,4 +1,5 @@
 """Subscriber read-only menus and owner-only suggestion moderation."""
+from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE
 import asyncio
 import time
 from html import escape
@@ -140,7 +141,7 @@ def preferences_menu(store, user_id):
     selected = store.source_preferences(user_id)
     timeframes = store.timeframe_preferences(user_id)
     rows = [
-        [(("✅ " if selected[code] else "❌ ") + label, "c:pref:" + code)]
+        [(("⏸ " if code in PAUSED_METHODS else "✅ " if selected[code] else "❌ ") + label, "c:pref:" + code)]
         for code, label in STRATEGIES
     ]
     rows.append([
@@ -155,12 +156,13 @@ def preferences_menu(store, user_id):
 def preferences_text(store, user_id):
     selected = store.source_preferences(user_id)
     timeframes = store.timeframe_preferences(user_id)
-    count = sum(selected.values())
+    count = sum(v for k,v in selected.items() if k not in PAUSED_METHODS)
     enabled_times = [f"M{seconds // 60}" for seconds, enabled
                      in timeframes.items() if enabled and seconds == 60]
     return (
         f"🎛 Мои сигналы · стратегий {count}/5\n"
         "Нажми на стратегию или экспирацию, чтобы включить или отключить.\n"
+        f"{PAUSE_NOTICE}\n"
         "Сейчас доступна только экспирация M1 (1 минута).\n"
         "Включённые экспирации: "
         + (", ".join(enabled_times) if enabled_times else "ни одной") + "\n"
@@ -943,6 +945,9 @@ async def callbacks(query: types.CallbackQuery):
             return
         store = subscribers()
         user_id = query.message.chat.id
+        if action[2] in PAUSED_METHODS:
+            await query.answer(PAUSE_NOTICE, show_alert=True)
+            return
         current = store.source_preferences(user_id)[action[2]]
         await asyncio.to_thread(store.set_source, user_id, action[2], not current)
         await query.answer("Включено" if not current else "Отключено")

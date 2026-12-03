@@ -8,8 +8,8 @@ from pathlib import Path
 from services.otc_validation_report import load
 
 
-def load_evidence(root, now):
-    path=Path(root)/"data"/"quality-shadow.db"
+def load_evidence(root, now, filename="quality-shadow.db"):
+    path=Path(root)/"data"/filename
     rows,prices=load(path,0,now)
     recovered=set()
     if path.exists():
