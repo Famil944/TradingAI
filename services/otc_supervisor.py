@@ -165,7 +165,7 @@ def comparison_report(since, until, now):
     )
 
 
-def supervise(until, since=None):
+def supervise(until=None, since=None):
     log = ROOT / "logs" / "overnight-supervisor.jsonl"
     restarts = []
     child = None
@@ -175,9 +175,9 @@ def supervise(until, since=None):
     since = time.time() if since is None else since
     last_report = 0
     try:
-        while time.time() < until + 240:
+        while until is None or time.time() < until + 240:
             now = time.time()
-            if now - last_report >= 60:
+            if until is not None and now - last_report >= 60:
                 try:
                     comparison_report(since, until, now)
                 except Exception as exc:
@@ -200,7 +200,7 @@ def supervise(until, since=None):
             if health and health.get("run_id") == run_id and health.get("user_stopped"):
                 break
             reason = None
-            if now < until:
+            if until is None or now < until:
                 if child is None or child.poll() is not None:
                     reason = "start" if child is None else "process_exited"
                 else:
@@ -227,9 +227,8 @@ def supervise(until, since=None):
                         "-u",
                         "main.py",
                         "--otc-session-minutes",
-                        "480",
-                        "--otc-session-end",
-                        str(until),
+                        "0" if until is None else "480",
+                        *([] if until is None else ["--otc-session-end", str(until)]),
                     ],
                     cwd=ROOT,
                     env=environment,
@@ -266,10 +265,12 @@ def supervise(until, since=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--until", type=float, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--until", type=float)
+    mode.add_argument("--forever", action="store_true")
     parser.add_argument("--since", type=float, default=None)
     args = parser.parse_args()
-    if not time.time() < args.until <= time.time() + 86400:
+    if args.until is not None and not time.time() < args.until <= time.time() + 86400:
         parser.error("until must be within the next 24 hours")
     instance = SingleInstance(port=47657)
     if not instance.acquire():
