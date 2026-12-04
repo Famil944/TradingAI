@@ -98,6 +98,8 @@ def menu(chat_id, expanded=False):
                 [InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
                  InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")],
                 [InlineKeyboardButton(text="🧪 Качество · 4/5 попыток", callback_data="otc:fivequality:all:all")],
+                [InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
+                 InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")],
                 [InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")],
                 [InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")],
                 [InlineKeyboardButton(text="⚙️ Дополнительно", callback_data="otc:more"),
@@ -153,6 +155,8 @@ def menu(chat_id, expanded=False):
     rows.append([InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
                  InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")])
     rows.append([InlineKeyboardButton(text="🧪 Качество · 4/5 попыток", callback_data="otc:fivequality:all:all")])
+    rows.append([InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
+                 InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")])
     rows.append([InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")])
     rows.append([InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")])
     if expanded:
@@ -633,7 +637,8 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
-            [InlineKeyboardButton(text="🧪 Squeeze / CHOP", callback_data="otc:squeezequality:SQ:all")],
+            [InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
+             InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")],
             [InlineKeyboardButton(text="🧪 Новый фон 4/5", callback_data="otc:fivequality:all:all")],
             [InlineKeyboardButton(text="🧪 Новый ADX/DMI" if action == "quality" else "🧪 Первый тест",
                                   callback_data="otc:dmiquality:all:all" if action == "quality" else "otc:quality:all:all")],

@@ -126,5 +126,5 @@ class SqueezeShadow(QualityShadow):
 
 def report(root,strategy="SQ",now=None,*,segment="all"):
     return paired_report(root,strategy,now,segment=segment,version=VERSION,
-        variants=VARIANTS,filename=SqueezeShadow.filename,limits=(4,5),strategies=STRATEGIES,
-        title="🧪 Squeeze / CHOP · 4 / 5 попыток")
+        variants=VARIANTS,filename=SqueezeShadow.filename,limits=(4,5),strategies=STRATEGIES[:-1] if strategy=="all" else STRATEGIES,
+        title="🧪 Squeeze · 4 / 5 попыток" if strategy=="SQ" else "🧪 CHOP · фильтр S1–S5 · 4 / 5 попыток")
