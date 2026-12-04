@@ -98,6 +98,7 @@ def menu(chat_id, expanded=False):
                 [InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
                  InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")],
                 [InlineKeyboardButton(text="🧪 Качество · 4/5 попыток", callback_data="otc:fivequality:all:all")],
+                [InlineKeyboardButton(text="🧪 Без конфликта · S1–S5", callback_data="otc:consensusquality:all:all")],
                 [InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
                  InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")],
                 [InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")],
@@ -155,6 +156,7 @@ def menu(chat_id, expanded=False):
     rows.append([InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
                  InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")])
     rows.append([InlineKeyboardButton(text="🧪 Качество · 4/5 попыток", callback_data="otc:fivequality:all:all")])
+    rows.append([InlineKeyboardButton(text="🧪 Без конфликта · S1–S5", callback_data="otc:consensusquality:all:all")])
     rows.append([InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
                  InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")])
     rows.append([InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")])
@@ -618,12 +620,14 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality"):
         from services.otc_quality_shadow import report, STRATEGIES
         if action == "dmiquality":
             from services.otc_dmi_shadow import report
         elif action == "fivequality":
             from services.otc_five_shadow import report
+        elif action == "consensusquality":
+            from services.otc_consensus_shadow import report
         elif action == "squeezequality":
             from services.otc_squeeze_shadow import report, STRATEGIES
         if len(parts) != 4 or parts[2] not in ("all",)+STRATEGIES or parts[3] not in ("all","nearhour"):
