@@ -147,6 +147,15 @@ def report(root, strategy="all", now=None, *, segment="all",
     rows = [r for r in rows if r.get("version") in {version+":"+s for s in strategies}
             and strategy in ("all",r["experiment"]["strategy"])
             and (segment == "all" or int(r["entry_at"]%3600//60) >= 55)]
+    archive_path = Path(root)/"data"/"market-history.db"
+    evaluated = {}
+    def outcome_for(row, limit):
+        key = (row["symbol"],row["entry_at"],row["direction"],limit)
+        if key not in evaluated:
+            evaluated[key] = evaluate_cycle(dict(row,seconds=60),prices,now,
+                                           archive_path,max_attempts=limit)
+        return evaluated[key]
+    any_history = False
     lines = [title, "M1 · "+(" / ".join(strategies) if strategy=="all" else strategy),
              "Попытки всего, включая первый вход · отдельный фон",
              "С начала этого теста · не статистика основной рассылки",
@@ -155,7 +164,7 @@ def report(root, strategy="all", now=None, *, segment="all",
         selected = [r for r in rows if r["arms"].get(arm)]
         first = Counter()
         for row in selected:
-            states, _ = evaluate(row, prices, now, limits[0])
+            states, _, _ = outcome_for(row, limits[0])
             if states:
                 first[states[0]] += 1
         lines.append(f"{label}: отобрано {len(selected)}/{len(rows)} · WR первой {rate(first)}")
@@ -164,10 +173,11 @@ def report(root, strategy="all", now=None, *, segment="all",
             pnl = 0
             history_count = 0
             for row in selected:
-                states,state = evaluate(row,prices,now,limit)
+                states,sources,state = outcome_for(row,limit)
                 c[state]+=1
-                if any((row["symbol"],row["entry_at"]+60*i) in recovered for i in range(len(states)+1)):
+                if "otcharts_history" in sources or any((row["symbol"],row["entry_at"]+60*i) in recovered for i in range(len(states)+1)):
                     history_count += 1
+                    any_history = True
                 if state == "WIN": stages[len(states)]+=1
                 if state in ("WIN","LOSS","DRAW"):
                     pnl += sum(row["payout"]/100 if s=="WIN" else -1 if s=="LOSS" else 0 for s in states)
@@ -179,8 +189,8 @@ def report(root, strategy="all", now=None, *, segment="all",
         paired=Counter()
         extension=Counter()
         for row in selected:
-            a=evaluate(row,prices,now,limits[0])[1]
-            b=evaluate(row,prices,now,limits[-1])[1]
+            a=outcome_for(row,limits[0])[2]
+            b=outcome_for(row,limits[-1])[2]
             if a in ("WIN","LOSS") and b in ("WIN","LOSS"):
                 paired[(a,b)]+=1
             if a=="LOSS":
@@ -201,6 +211,6 @@ def report(root, strategy="all", now=None, *, segment="all",
               "300 исходов — ориентир объёма, не гарантия. Совпадающие сигналы зависимы.",
               f"Общий слот: {max(limits)} мин. Одинаковые входы для обоих вариантов.",
               "Фильтры заморожены v1. Автопереноса в основу нет."]
-    if recovered:
+    if any_history:
         lines.append("Помеченная история — расчёт по архивным ценам, не исполненные сделки.")
     return "\n".join(lines)

@@ -74,3 +74,31 @@ def test_paired_report_does_not_claim_missing_fifth_is_improvement(tmp_path):
     assert "На общих 1 исходах: ×4 100.0% → ×5 100.0%" in text
     assert "Попытка 5 нужна: 1; спасла 0, проиграна 0" in text
     assert "нет цены 1" in text
+
+
+def test_missing_tick_cannot_hide_a_known_four_attempt_loss(tmp_path):
+    import sqlite3
+    from services.otc_five_shadow import FiveShadow
+    engine=FiveShadow(tmp_path,clock=lambda:1000)
+    row=dict(symbol="A",direction="UP",entry_at=1020,expires_at=1320,
+        observed_at=1000,cycle_seconds=60,version=FIVE_VERSION+":S1",
+        gates={"cycle":True},payout=92,arms=dict(base=True),experiment=dict(strategy="S1",attempts=5))
+    engine.journal.record([row])
+    values=[100,99,98,97,96,101]
+    engine.journal.candidates.samples([("A",1020+i*60,1020+i*60,1020+i*60,p)
+        for i,p in enumerate(values) if i!=2])
+    assert "❔1" in five_report(tmp_path,now=2000)
+    with sqlite3.connect(tmp_path/"data"/"market-history.db") as db:
+        db.execute("CREATE TABLE bars(symbol,time,open,source,revisions)")
+        db.executemany("INSERT INTO bars VALUES(?,?,?,'otcharts_history',0)",
+                       [("A",1020+i*60,p) for i,p in enumerate(values)])
+    text=five_report(tmp_path,now=2000)
+    assert "×4: WR 0.0% · ✅0 ❌1" in text
+    assert "×5: WR 100.0% · ✅1 ❌0" in text
+    assert "Из них расчёт по историческим ценам: 1" in text
+    assert "Попытка 5 нужна: 1; спасла 1" in text
+    with sqlite3.connect(tmp_path/"data"/"quality-4v5-shadow.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM samples").fetchone()[0]==5
+    with sqlite3.connect(tmp_path/"data"/"market-history.db") as db:
+        db.execute("UPDATE bars SET revisions=1 WHERE time=1140")
+    assert "❔1" in five_report(tmp_path,now=2000)
