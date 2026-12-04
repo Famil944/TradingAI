@@ -240,7 +240,7 @@ class BollingerCycles(MLPreview):
         # Required candidate and tick pipeline for the LIVE S2–S4 publisher.
         # This is independent of the retired early/H1 experiments.
         from services.otc_community_cycles import ShadowCycles
-        self.live_candidates = ShadowCycles(journal.path.with_name("community-cycles.db"), clock)
+        self.live_candidates = ShadowCycles(journal.path.with_name("community-cycles.db"), clock, attempts=LIVE_ATTEMPTS)
         for row in journal.pending():
             self.sampler.register([json.loads(row["evidence"])], self.clock())
         with closing(sqlite3.connect(journal.path)) as db:

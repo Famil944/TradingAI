@@ -55,9 +55,9 @@ def test_new_experiment_is_isolated_and_keeps_rejected_controls(tmp_path):
 
 
 def test_paused_methods_never_reserve_or_send(tmp_path):
-    engine=LiveStrategyPublisher(tmp_path,clock=lambda:1000,paused_methods=PAUSED_METHODS)
+    engine=LiveStrategyPublisher(tmp_path,clock=lambda:1000,paused_methods={"bb_reentry","break_retest","ema_pullback","exhaustion"})
     bot=SimpleNamespace(send_message=AsyncMock())
-    rows=[dict(experiment=dict(method=s)) for s in PAUSED_METHODS]
+    rows=[dict(experiment=dict(method=s)) for s in engine.paused_methods]
     with patch("services.otc_strategies_live.candidate_list",return_value=rows), patch.object(engine.journal,"reserve") as reserve:
         asyncio.run(engine.publish(bot,1))
         reserve.assert_not_called()

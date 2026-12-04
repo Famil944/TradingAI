@@ -29,7 +29,7 @@ from services.otc_public_broadcast import public_text
 from services.otc_validation_report import load
 
 LOG = logging.getLogger(__name__)
-LIVE_VERSION = "independent-cycles-lead15-20-v2"
+LIVE_VERSION = "independent-cycles-four-attempts-v3"
 RECOVERY_GRACE = 180
 POLL_INTERVAL = 1.0
 # S1-S5 have independent strategy/timeframe reservations and one live window.
@@ -472,6 +472,7 @@ class LiveStrategyPublisher:
                 seconds=seconds,
                 symbol=display_name(row["symbol"], row.get("name")),
                 direction=row["direction"], entry_at=row["entry_at"],
+                expires_at=row["expires_at"],
                 outcome="PENDING", attempts=[],
             )
             try:
@@ -578,6 +579,7 @@ class LiveStrategyPublisher:
                     seconds=row["seconds"],
                     symbol=display_name(row["symbol"], row.get("display_name")),
                     direction=row["direction"], entry_at=row["entry_at"],
+                    expires_at=row["expires_at"],
                     outcome=row["outcome"], attempts=attempts,
                 )
                 content = public_text(signal)

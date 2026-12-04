@@ -61,3 +61,39 @@ def test_four_attempt_claim_respects_old_three_attempt_lock(tmp_path):
     assert not claim(path,r,"S1",72100,exclusive_timeframe=True)
     r.update(entry_at=72180,expires_at=72420)
     assert claim(path,r,"S1",72160,exclusive_timeframe=True)
+
+
+def test_all_secondary_methods_publish_and_settle_four_attempts(tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from services.otc_community_cycles import METHODS, ShadowCycles
+    from services.otc_strategies_live import LiveStrategyPublisher, load_live_signals
+    from services.otc_live_policy import PAUSED_METHODS
+    from services.otc_strategy import Candle
+    from tests.test_otc_four_live_strategies import FakeBot
+    async def run():
+        now=[10780]
+        engine=ShadowCycles(tmp_path/"data"/"community-cycles.db",clock=lambda:now[0],attempts=4)
+        bars=[Candle(10740-i*60,100,101,99,100.5) for i in range(60,0,-1)]
+        asset=SimpleNamespace(open=True,payout=92,observed_at=10780)
+        with patch("services.otc_community_cycles.signals",return_value={k:{"direction":"UP"} for k in METHODS}):
+            await engine.plan(({"A":bars},{"A":asset},{"A":10780},None))
+        assert 11040 in engine.sampler.targets["A"]
+        publisher=LiveStrategyPublisher(tmp_path,clock=lambda:now[0],paused_methods=PAUSED_METHODS)
+        bot=FakeBot()
+        await publisher.publish(bot,1)
+        assert len(bot.sent)==4
+        assert all("4." in text for _,text in bot.sent)
+        rows=load_live_signals(publisher.journal.path)
+        assert {r["strategy"] for r in rows}==set(METHODS)
+        assert all(r["expires_at"]-r["entry_at"]==240 for r in rows)
+        engine.journal.samples([("A",10800+i*60,10800+i*60,10800+i*60,p) for i,p in enumerate([100,99,98,97,101])])
+        now[0]=11041
+        await publisher.settle()
+        rows=load_live_signals(publisher.journal.path)
+        assert all(r["attempts"]==["LOSS"]*3+["WIN"] and r["outcome"]=="WIN" for r in rows)
+        await publisher.update_owner_cards(bot,1)
+        assert all("4." in text for _,_,text in bot.edited)
+        restarted=ShadowCycles(tmp_path/"data"/"community-cycles.db",clock=lambda:10981,attempts=4)
+        assert 11040 in restarted.sampler.targets["A"]
+    asyncio.run(run())

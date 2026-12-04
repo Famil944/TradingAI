@@ -63,7 +63,7 @@ def signals(minutes, seconds, asof):
     return decisions
 
 
-def prepare(snapshot, now, diagnostic=None):
+def prepare(snapshot, now, diagnostic=None, *, attempts=3):
     history, assets, quotes, end = snapshot
     entry = int(now) // 60 * 60 + 60
     if not 15 <= entry - now <= 20:
@@ -92,7 +92,7 @@ def prepare(snapshot, now, diagnostic=None):
                 symbol=symbol,
                 name=getattr(asset, "name", None) or symbol,
                 entry_at=entry,
-                expires_at=entry + 3 * seconds,
+                expires_at=entry + attempts * seconds,
                 feature_asof=entry - 60,
                 observed_at=now,
                 gates={"cycle": True},
@@ -140,7 +140,7 @@ def prepare(snapshot, now, diagnostic=None):
                             version=VERSION,
                             cycle_seconds=seconds,
                             method=method,
-                            attempts=3,
+                            attempts=attempts,
                             same_direction=True,
                         ),
                     )
@@ -149,7 +149,8 @@ def prepare(snapshot, now, diagnostic=None):
 
 
 class ShadowCycles:
-    def __init__(self, path, clock=time.time):
+    def __init__(self, path, clock=time.time, *, attempts=3):
+        self.attempts = attempts
         self.path = path
         self.journal = CandidateJournal(path)
         self.sampler = TickSampler()
@@ -173,7 +174,7 @@ class ShadowCycles:
         )
         now = self.clock()
         window_stats = Counter()
-        rows = await asyncio.to_thread(prepare, frozen, now, window_stats)
+        rows = await asyncio.to_thread(prepare, frozen, now, window_stats, attempts=self.attempts)
         self.diagnostic.update(window_stats)
         await asyncio.to_thread(self.journal.record, rows)
         self.diagnostic["written_to_journal"] += len(rows)
@@ -217,7 +218,7 @@ def report(path, since, now):
                 prices,
                 now,
             )
-            for i in range(3)
+            for i in range(experiment.get("attempts",3))
         ]
         result = next((item for item in outcomes if item != "LOSS"), "LOSS")
         groups[key][result] += 1
@@ -231,8 +232,8 @@ def report(path, since, now):
 
 def text_report(data, seconds):
     lines = [
-        f"Фон ×3 · M{seconds // 60}",
-        "Три попытки · одно направление · без ставок",
+        f"Фон · M{seconds // 60}",
+        "Полный цикл по сохранённому плану · одно направление · без ставок",
     ]
     for item in data:
         if item["seconds"] != seconds:
@@ -243,7 +244,7 @@ def text_report(data, seconds):
         lines += [
             "\n" + METHODS[item["method"]],
             f"WIN {w} · LOSS {loss} · WR {rate}",
-            f"① {c.get('stage1', 0)} · ② {c.get('stage2', 0)} · ③ {c.get('stage3', 0)}",
+            f"① {c.get('stage1', 0)} · ② {c.get('stage2', 0)} · ③ {c.get('stage3', 0)} · ④ {c.get('stage4', 0)}",
             f"Ничьи {c.get('DRAW', 0)} · ждут {c.get('PENDING', 0)} · нет данных {c.get('UNKNOWN', 0)}",
         ]
     lines.append(

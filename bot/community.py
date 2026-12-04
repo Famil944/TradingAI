@@ -309,7 +309,7 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
     delivered = subscribers().delivered_ids(user_id) if scope == "personal" else None
     title = "📊 Мой винрейт" if scope == "personal" else "📊 Винрейт"
     expiry = "Все экспирации" if timeframe == "all" else "M" + timeframe
-    lines = [title, f"{PERIODS[period]} · {expiry}", "WR полного цикла · новые S1 до 4 попыток; старые по своим правилам", ""]
+    lines = [title, f"{PERIODS[period]} · {expiry}", "WR полного цикла · новые S1–S5 до 4 попыток; старые по своим правилам", ""]
     for code, _ in STRATEGIES:
         if source not in ("all", code):
             continue

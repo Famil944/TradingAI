@@ -114,7 +114,8 @@ def shadow_signals(path, since=0, now=None):
         if seconds not in (60, 120, 300, 900):
             continue
         attempts = []
-        for i in range(3):
+        count = trial.get("attempts",3)
+        for i in range(count):
             attempt = dict(
                 row, entry_at=row["entry_at"] + i * seconds,
                 expires_at=row["entry_at"] + (i + 1) * seconds,
@@ -126,7 +127,7 @@ def shadow_signals(path, since=0, now=None):
             if state != "LOSS":
                 break
         outcome = (
-            "PENDING" if len(attempts) < 3 and (not attempts or attempts[-1] == "LOSS")
+            "PENDING" if len(attempts) < count and (not attempts or attempts[-1] == "LOSS")
             else attempts[-1] if attempts else "PENDING"
         )
         ident = hashlib.sha256(
