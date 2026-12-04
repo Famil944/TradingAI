@@ -37,7 +37,7 @@ def hourly_groups(rows):
 
 def hourly_text(rows, title):
     groups,missing=hourly_groups(rows)
-    lines=['🕒 Результаты по часам · МСК',title,'WR полного цикла ×3 · час первого входа','']
+    lines=['🕒 Результаты по часам · МСК',title,'WR полного цикла · час первого входа','']
     eligible=sorted((g for g in groups if g['enough']),key=lambda g:(-g['wr'],-g['known'],g['hour']))
     if eligible:
         lines.append('Лидеры в выбранной истории: '+', '.join(f"{g['hour']:02d}:00 — {g['wr']:.1f}% (N={g['known']})" for g in eligible[:3]))

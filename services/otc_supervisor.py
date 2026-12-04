@@ -30,24 +30,20 @@ def write_json(path, value):
 async def heartbeat(service):
     while True:
         now = time.time()
-        await asyncio.to_thread(
-            write_json,
-            HEALTH,
-            dict(
-                at=now,
-                pid=os.getpid(),
-                run_id=os.environ.get("TRADING_AI_RUN_ID"),
-                running=service.running(),
-                phase=service.phase,
-                quote_age=now - service.last_tick
-                if service.last_tick is not None
-                else None,
-                catalogue_age=service.catalogue_age(),
-                end=service.ends_at,
-                error=service.last_error,
-                user_stopped=getattr(service, "user_stopped", False),
-            ),
-        )
+        health = dict(
+            at=now,pid=os.getpid(),run_id=os.environ.get("TRADING_AI_RUN_ID"),
+            running=service.running(),phase=service.phase,
+            quote_age=now-service.last_tick if service.last_tick is not None else None,
+            catalogue_age=service.catalogue_age(),end=service.ends_at,error=service.last_error,
+            user_stopped=getattr(service,"user_stopped",False))
+        await asyncio.to_thread(write_json,HEALTH,health)
+        # Coverage collection must not stop heartbeat/recovery if its SQLite file is busy.
+        try:
+            from services.otc_hourly_study import record_health
+            await asyncio.to_thread(record_health,ROOT,health)
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning("Hourly coverage write deferred: %s",type(exc).__name__)
         await asyncio.sleep(15)
 
 
