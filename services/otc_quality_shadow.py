@@ -140,15 +140,16 @@ def rate(counts):
 
 
 def report(root, strategy="all", now=None, *, segment="all",
-           version=VERSION, variants=None, filename="quality-shadow.db", title="🧪 Качество · 3 / 4 попытки", limits=(3,4)):
+           version=VERSION, variants=None, filename="quality-shadow.db", title="🧪 Качество · 3 / 4 попытки", limits=(3,4), strategies=STRATEGIES):
     variants = VARIANTS if variants is None else variants
     now = time.time() if now is None else now
     rows,prices,recovered = load_evidence(root,now,filename)
-    rows = [r for r in rows if r.get("version") in {version+":"+s for s in STRATEGIES}
+    rows = [r for r in rows if r.get("version") in {version+":"+s for s in strategies}
             and strategy in ("all",r["experiment"]["strategy"])
             and (segment == "all" or int(r["entry_at"]%3600//60) >= 55)]
-    lines = [title, "M1 · "+("S1–S5" if strategy=="all" else strategy),
-             "Одинаковые входы и направление · отдельный фон",
+    lines = [title, "M1 · "+(" / ".join(strategies) if strategy=="all" else strategy),
+             "Попытки всего, включая первый вход · отдельный фон",
+             "С начала этого теста · не статистика основной рассылки",
              "Входы на 55–59 минуте часа" if segment == "nearhour" else "Все минуты часа", ""]
     for arm,label in variants.items():
         selected = [r for r in rows if r["arms"].get(arm)]
@@ -175,13 +176,31 @@ def report(root, strategy="all", now=None, *, segment="all",
                 lines.append(f"Из них расчёт по историческим ценам: {history_count}")
             lines.append("Победы: "+" / ".join(f"{i}: {stages[i]}" for i in range(1,limit+1)))
             lines.append(f"Модель равной ставки: {pnl:+.2f} ед. (только известные циклы)")
+        paired=Counter()
+        extension=Counter()
+        for row in selected:
+            a=evaluate(row,prices,now,limits[0])[1]
+            b=evaluate(row,prices,now,limits[-1])[1]
+            if a in ("WIN","LOSS") and b in ("WIN","LOSS"):
+                paired[(a,b)]+=1
+            if a=="LOSS":
+                extension[b]+=1
+        n=sum(paired.values())
+        if n:
+            wa=sum(v for (a,b),v in paired.items() if a=="WIN")
+            wb=sum(v for (a,b),v in paired.items() if b=="WIN")
+            lines.append(f"На общих {n} исходах: ×{limits[0]} {100*wa/n:.1f}% → ×{limits[-1]} {100*wb/n:.1f}%")
+        if not n:
+            lines.append("Общих завершённых WIN/LOSS пока нет")
+        lines.append(f"Попытка {limits[-1]} нужна: {sum(extension.values())}; спасла {extension['WIN']}, проиграна {extension['LOSS']}, ничья {extension['DRAW']}, ждёт {extension['PENDING']}, нет цены {extension['UNKNOWN']}")
         lines.append("")
-    lines += ["WR = WIN/(WIN+LOSS); включает явно отмеченное восстановление по истории.",
-              "История — модель фиксированного цикла, не доказательство исполнения попыток.",
+    lines += ["WR = WIN/(WIN+LOSS). Ожидание, ничьи и ❔ исключены.",
               "Повтор после LOSS; WIN, ничья или ❔ останавливают цикл.",
               "Выплата в модели фиксирована при прогнозе; это не результат счёта.",
               "Дополнительные попытки увеличивают возможный убыток. Попытки зависимы.",
               "300 исходов — ориентир объёма, не гарантия. Совпадающие сигналы зависимы.",
-              f"Общий слот {max(limits)} минуты: сравнение качества, не частоты основного бота.",
+              f"Общий слот: {max(limits)} мин. Одинаковые входы для обоих вариантов.",
               "Фильтры заморожены v1. Автопереноса в основу нет."]
+    if recovered:
+        lines.append("Помеченная история — расчёт по архивным ценам, не исполненные сделки.")
     return "\n".join(lines)

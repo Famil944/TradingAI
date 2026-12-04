@@ -614,12 +614,14 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action in ("quality", "dmiquality", "fivequality"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality"):
         from services.otc_quality_shadow import report, STRATEGIES
         if action == "dmiquality":
             from services.otc_dmi_shadow import report
         elif action == "fivequality":
             from services.otc_five_shadow import report
+        elif action == "squeezequality":
+            from services.otc_squeeze_shadow import report, STRATEGIES
         if len(parts) != 4 or parts[2] not in ("all",)+STRATEGIES or parts[3] not in ("all","nearhour"):
             await query.answer("Неизвестный выбор")
             return
@@ -631,6 +633,7 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
+            [InlineKeyboardButton(text="🧪 Squeeze / CHOP", callback_data="otc:squeezequality:SQ:all")],
             [InlineKeyboardButton(text="🧪 Новый фон 4/5", callback_data="otc:fivequality:all:all")],
             [InlineKeyboardButton(text="🧪 Новый ADX/DMI" if action == "quality" else "🧪 Первый тест",
                                   callback_data="otc:dmiquality:all:all" if action == "quality" else "otc:quality:all:all")],
