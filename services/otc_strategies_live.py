@@ -4,6 +4,7 @@ Candidates are produced prospectively by the existing causal research engine.
 A candidate only becomes a LIVE forecast after Telegram confirms delivery
 *before* entry. Older research candidates remain research, never backfilled.
 """
+from services.otc_attempts import attempt_limit
 from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES
 
@@ -276,11 +277,11 @@ def _canonical_outcome(archive_path, symbol, start, end, direction):
     return direction_outcome(direction, prices[start], prices[end])
 
 
-def evaluate_cycle(row, prices, now, archive_path=None):
+def evaluate_cycle(row, prices, now, archive_path=None, *, max_attempts=None):
     """Conservative prospective results; no hindsight invented attempts."""
     seconds = row["seconds"]
     attempts, sources = [], []
-    for i in range(3):
+    for i in range(attempt_limit(row) if max_attempts is None else max_attempts):
         start = int(row["entry_at"] + i * seconds)
         end = start + seconds
         # The tick journal only records samples observed at/after their target.
@@ -338,7 +339,7 @@ def reconcile_unknown(row, prices, now, archive_path=None):
         sources.append(source)
     if state in ("WIN", "DRAW"):
         return attempts, sources, state
-    if index == 2:
+    if index == attempt_limit(row)-1:
         return attempts, sources, "LOSS"
     return attempts, sources, "UNKNOWN"
 

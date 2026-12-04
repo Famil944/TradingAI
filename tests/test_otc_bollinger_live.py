@@ -95,7 +95,7 @@ class LiveCycleAsyncTests(unittest.IsolatedAsyncioTestCase):
                 await engine.plan(SimpleNamespace(send_message=AsyncMock()), 1, snapshot)
                 generate.assert_awaited_once_with(snapshot)
 
-    async def test_plan_sends_one_card_and_registers_three_endpoints(self):
+    async def test_plan_sends_one_card_and_registers_four_attempt_endpoints(self):
         with tempfile.TemporaryDirectory() as folder:
             journal = CycleJournal(Path(folder) / "cycles.db", per_horizon=True)
             engine = BollingerCycles(journal, clock=lambda: 7180)
@@ -119,8 +119,8 @@ class LiveCycleAsyncTests(unittest.IsolatedAsyncioTestCase):
                 await engine.plan(bot, 1, snapshot)
             bot.send_message.assert_awaited_once()
             self.assertEqual(len(journal.pending()), 1)
-            self.assertTrue({7200, 7260, 7320, 7380} <= engine.sampler.targets["A"])
-            self.assertIn("БОЛЛИНДЖЕР ×3 · M1", bot.send_message.call_args.args[1])
+            self.assertTrue({7200, 7260, 7320, 7380, 7440} <= engine.sampler.targets["A"])
+            self.assertIn("БОЛЛИНДЖЕР ×4 · M1", bot.send_message.call_args.args[1])
 
     async def test_s1_only_sends_m2_even_at_shared_boundary(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -149,7 +149,7 @@ class LiveCycleAsyncTests(unittest.IsolatedAsyncioTestCase):
             pending = journal.pending()
             self.assertEqual(
                 {r["expires_at"] - r["entry_at"] for r in pending},
-                {180},
+                {240},
             )
 
     async def test_first_win_settles_early_and_preserves_attempt(self):

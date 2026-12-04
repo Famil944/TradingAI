@@ -129,17 +129,9 @@ class QualityShadow(RSIShadow):
 
 
 def evaluate(row, prices, now, attempts):
-    states, _, result = evaluate_cycle(dict(row,seconds=60),prices,now)
-    if attempts == 3 or result != "LOSS":
-        return states,result
-    start,end = row["entry_at"]+180,row["entry_at"]+240
-    if now < end:
-        return states,"PENDING"
-    a,b = prices.get((row["symbol"],start)),prices.get((row["symbol"],end))
-    if a is None or b is None:
-        return (states,"PENDING") if now < end+RECOVERY_GRACE else (states+["UNKNOWN"],"UNKNOWN")
-    state = "DRAW" if a == b else "WIN" if (b>a) == (row["direction"]=="UP") else "LOSS"
-    return states+[state],state
+    states, _, result = evaluate_cycle(dict(row,seconds=60),prices,now,max_attempts=attempts)
+    return states,result
+
 
 
 def rate(counts):
@@ -148,7 +140,7 @@ def rate(counts):
 
 
 def report(root, strategy="all", now=None, *, segment="all",
-           version=VERSION, variants=None, filename="quality-shadow.db", title="🧪 Качество · 3 / 4 попытки"):
+           version=VERSION, variants=None, filename="quality-shadow.db", title="🧪 Качество · 3 / 4 попытки", limits=(3,4)):
     variants = VARIANTS if variants is None else variants
     now = time.time() if now is None else now
     rows,prices,recovered = load_evidence(root,now,filename)
@@ -162,11 +154,11 @@ def report(root, strategy="all", now=None, *, segment="all",
         selected = [r for r in rows if r["arms"].get(arm)]
         first = Counter()
         for row in selected:
-            states, _ = evaluate(row, prices, now, 3)
+            states, _ = evaluate(row, prices, now, limits[0])
             if states:
                 first[states[0]] += 1
         lines.append(f"{label}: отобрано {len(selected)}/{len(rows)} · WR первой {rate(first)}")
-        for limit in (3,4):
+        for limit in limits:
             c,stages = Counter(),Counter()
             pnl = 0
             history_count = 0
@@ -188,8 +180,8 @@ def report(root, strategy="all", now=None, *, segment="all",
               "История — модель фиксированного цикла, не доказательство исполнения попыток.",
               "Повтор после LOSS; WIN, ничья или ❔ останавливают цикл.",
               "Выплата в модели фиксирована при прогнозе; это не результат счёта.",
-              "Четвёртая попытка увеличивает возможный убыток. Попытки зависимы.",
+              "Дополнительные попытки увеличивают возможный убыток. Попытки зависимы.",
               "300 исходов — ориентир объёма, не гарантия. Совпадающие сигналы зависимы.",
-              "Общий слот 4 минуты: сравнение качества, не частоты основного бота.",
+              f"Общий слот {max(limits)} минуты: сравнение качества, не частоты основного бота.",
               "Фильтры заморожены v1. Автопереноса в основу нет."]
     return "\n".join(lines)

@@ -1,4 +1,5 @@
 """Opt-in allowlisted public Telegram publisher. No virtual account reads or writes."""
+from services.otc_attempts import attempt_limit
 import asyncio
 import hashlib
 import json
@@ -47,7 +48,7 @@ def public_text(row):
     ]
     attempts = row.get("attempts") or []
     stopped = False
-    for i in range(3):
+    for i in range(attempt_limit(row)):
         state = attempts[i] if i < len(attempts) else None
         marker = (
             ICONS.get(state, "❔") if state is not None
@@ -94,7 +95,7 @@ def subscriber_card(row, live_cycle=None):
     attempts = row.get("attempts") or []
     badges = []
     finished = False
-    for i in range(3):
+    for i in range(attempt_limit(row)):
         if finished:
             icon = "—"
         elif i < len(attempts):
@@ -111,7 +112,7 @@ def subscriber_card(row, live_cycle=None):
     entry = row["entry_at"]
     slots = "  ·  ".join(
         f"{i+1}) {_ts(entry + i * row['seconds'])[-5:]}"
-        for i in range(3)
+        for i in range(attempt_limit(row))
     )
     return "\n".join([
         f"📊 СИГНАЛ {strategy} · M{minutes}",
@@ -129,7 +130,7 @@ def subscriber_card(row, live_cycle=None):
 def batch_report(rows, metric, seconds):
     wins = sum(r["outcome"] == "WIN" for r in rows)
     losses = len(rows) - wins
-    title = {"A": "ПОПЫТКИ", "B": "СИГНАЛЫ ×3", "C": "ЦИКЛЫ ×6"}[metric]
+    title = {"A": "ПОПЫТКИ", "B": "ПОЛНЫЕ ЦИКЛЫ", "C": "ЦИКЛЫ ×6"}[metric]
     lines = [
         f"📊 {STRATEGY_IDS.get(rows[0]['strategy'], 'S?')} · {title} · M{seconds // 60}",
         f"Последние 10 подтверждённых исходов · {_ts(rows[0]['resolved_at'])}–{_ts(rows[-1]['resolved_at'])} МСК",

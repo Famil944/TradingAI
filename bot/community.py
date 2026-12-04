@@ -215,7 +215,7 @@ GUIDE_TRADE = (
     "Если оно уже прошло, не открывай запоздалую сделку. "
     "Проверь настройки времени и экспирации на платформе.\n\n"
     "5. Вторая попытка предусмотрена только после ❌ первой; "
-    "третья — только после ❌ второй. После ✅, ➖ или ❔ продолжать "
+    "третья — после ❌ второй, четвёртая — после ❌ третьей. После ✅, ➖ или ❔ продолжать "
     "последовательность не нужно. Если время следующего входа уже прошло, "
     "пропусти его.\n\n"
     "⚠️ Бот не открывает сделки за вас. Не повышайте автоматически "
@@ -228,7 +228,7 @@ GUIDE_CODES = (
     "Каждая формирует свои прогнозы.\n\n"
     "M1 = 1 минута\n"
     "Это длительность ОДНОЙ попытки, не количество сигналов.\n\n"
-    "1 / 2 / 3 — запланированные попытки в одном прогнозе.\n"
+    "1 / 2 / 3 / 4 — запланированные попытки в одном прогнозе.\n"
     "✅ WIN — прогноз завершён выигрышем\n"
     "❌ LOSS — прогноз завершён проигрышем\n"
     "⏳ PENDING — результат ещё ожидается\n"
@@ -309,7 +309,7 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
     delivered = subscribers().delivered_ids(user_id) if scope == "personal" else None
     title = "📊 Мой винрейт" if scope == "personal" else "📊 Винрейт"
     expiry = "Все экспирации" if timeframe == "all" else "M" + timeframe
-    lines = [title, f"{PERIODS[period]} · {expiry}", "WR по полному циклу · до 3 попыток", ""]
+    lines = [title, f"{PERIODS[period]} · {expiry}", "WR полного цикла · новые S1 до 4 попыток; старые по своим правилам", ""]
     for code, _ in STRATEGIES:
         if source not in ("all", code):
             continue
@@ -328,7 +328,7 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
                       "Нажми S1–S5 для подробностей.",
                       "Результаты прогнозов, не сделок на счёте."])
     else:
-        lines.extend(["① / ② / ③ — на какой попытке выигран цикл.",
+        lines.extend(["① / ② / ③ / ④ — на какой попытке выигран цикл.",
                   "WR = победы / (победы + поражения) циклов.",
                   "Ничьи, ожидание и нет данных в WR не входят.",
                   "Результаты прогнозов, не подтверждённые сделки на счёте."])
@@ -457,7 +457,7 @@ def metrics_menu(source, timeframe="all", metric="B", limit=10, period="all"):
          ("M5", f"c:stats:{source}:5:{metric}:{limit}:{period}"),
          ("M15", f"c:stats:{source}:15:{metric}:{limit}:{period}"),
          ("Все", f"c:stats:{source}:all:{metric}:{limit}:{period}")],
-        [("✓ Циклы ×3" if metric == "B" else "Вернуться к циклам ×3", action("B"))],
+        [("✓ Полные циклы" if metric == "B" else "Вернуться к полным циклам", action("B"))],
         [("10", action(n=10)), ("50", action(n=50)), ("100", action(n=100))],
         [("Сегодня", action(p="today")), ("7 дней", action(p="7d")),
          ("30 дней", action(p="30d")), ("Всё", action(p="all"))],
@@ -484,7 +484,7 @@ def source_health(source):
 
 
 def source_title(source):
-    return "Боллинджер ×3" if source == "main" else METHOD_LABELS[source]
+    return "Боллинджер" if source == "main" else METHOD_LABELS[source]
 
 
 def snapshots(source):

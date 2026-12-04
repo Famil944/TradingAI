@@ -1,5 +1,6 @@
 """Read-only three-attempt Bollinger plans. No orders or stake escalation."""
 
+from services.otc_attempts import attempt_limit, LIVE_ATTEMPTS
 from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES, EXCLUDED_SYMBOLS
 
@@ -23,7 +24,7 @@ from services.otc_strategies_live import evaluate_cycle
 from services.otc_validation_report import load
 
 logger = logging.getLogger(__name__)
-VERSION = "bollinger-reentry-rejection-v2"
+VERSION = "bollinger-reentry-rejection-4attempt-v3"
 
 
 def quality_rejection(pattern):
@@ -49,18 +50,19 @@ def quality_rejection(pattern):
 
 
 def card(plan, outcomes=None, result=None):
-    outcomes = outcomes or ["PENDING"] * 3
+    count = attempt_limit(plan)
+    outcomes = outcomes or ["PENDING"] * count
     icons = {"WIN": "✅", "LOSS": "❌", "DRAW": "➖", "UNKNOWN": "❔", "PENDING": "⏳"}
     seconds = plan["cycle_seconds"]
     arrow = "🟢⬆️" if plan["direction"] == "UP" else "🔴⬇️"
     lines = [
-        f"БОЛЛИНДЖЕР ×3 · M{seconds // 60} {arrow}",
+        f"БОЛЛИНДЖЕР ×{count} · M{seconds // 60} {arrow}",
         plan.get("name", plan["symbol"]),
     ]
     won = False
     stopped_after = plan.get("stopped_after_index")
     virtual = plan.get("virtual")
-    for i in range(3):
+    for i in range(count):
         outcome = outcomes[i] if i < len(outcomes) else "PENDING"
         at = datetime.fromtimestamp(
             plan["entry_at"] + i * seconds, ZoneInfo("Europe/Moscow")
@@ -151,20 +153,20 @@ class CycleJournal(PreviewJournal):
             return None
         with closing(sqlite3.connect(self.path, timeout=1)) as db:
             db.execute("BEGIN IMMEDIATE")
-            if self._blocked(db, now, 3 * seconds):
+            if self._blocked(db, now, selected["expires_at"]-selected["entry_at"]):
                 return None
             if db.execute(
                 "SELECT 1 FROM predictions WHERE symbol=? "
                 "AND expires_at-entry_at=? AND entry_at<? AND expires_at>? "
                 "AND outcome NOT IN ('CANCELLED','NOT_DELIVERED','LATE') LIMIT 1",
-                (selected["symbol"], 3 * seconds,
+                (selected["symbol"], selected["expires_at"]-selected["entry_at"],
                  selected["expires_at"], selected["entry_at"]),
             ).fetchone():
                 return None
             if db.execute(
                 "SELECT 1 FROM predictions WHERE symbol=? "
                 "AND expires_at-entry_at=? AND outcome='PENDING' LIMIT 1",
-                (selected["symbol"], 3 * seconds),
+                (selected["symbol"], selected["expires_at"]-selected["entry_at"]),
             ).fetchone():
                 return None
             if db.execute(
@@ -201,7 +203,7 @@ class CycleJournal(PreviewJournal):
         rows = [
             r
             for r in read_journal(self, since, time.time())
-            if seconds is None or r["expires_at"] - r["entry_at"] == 3 * seconds
+            if seconds is None or json.loads(r["evidence"]).get("cycle_seconds") == seconds
         ]
         counts = Counter(r["outcome"] for r in rows)
         w, loss = counts["WIN"], counts["LOSS"]
@@ -211,11 +213,11 @@ class CycleJournal(PreviewJournal):
             outcomes = json.loads(row["evidence"]).get("attempt_outcomes", [])
             if row["outcome"] == "WIN" and "WIN" in outcomes:
                 stages[outcomes.index("WIN") + 1] += 1
-        return f"Боллинджер ×3 · {'все' if seconds is None else 'M' + str(seconds // 60)}\nWIN {w} · LOSS {loss} · WR {rate}\nПобеды: ① {stages[1]} · ② {stages[2]} · ③ {stages[3]}\nНичьи {counts['DRAW']} · ждут {counts['PENDING']} · нет данных {counts['UNKNOWN']}\nЭто винрейт циклов, без расчёта ставок."
+        return f"Боллинджер · {'все' if seconds is None else 'M' + str(seconds // 60)}\nWIN {w} · LOSS {loss} · WR {rate}\nПобеды: ① {stages[1]} · ② {stages[2]} · ③ {stages[3]} · ④ {stages[4]}\nНичьи {counts['DRAW']} · ждут {counts['PENDING']} · нет данных {counts['UNKNOWN']}\nЭто винрейт циклов, без расчёта ставок."
 
 
 class BollingerCycles(MLPreview):
-    label = "Боллинджер ×3"
+    label = "Боллинджер ×3"  # Stable delivery-lock identity across versions.
     planning_window = (MIN_LEAD, MAX_LEAD)
     retry_planning_window = True
 
@@ -281,7 +283,7 @@ class BollingerCycles(MLPreview):
             if seconds not in ACTIVE_TIMEFRAMES:
                 continue
             if not aligned_entry(entry, seconds) or (
-                end and entry + 3 * seconds + 2 > end
+                end and entry + LIVE_ATTEMPTS * seconds + 2 > end
             ):
                 continue
             for symbol, minutes in history.items():
@@ -299,7 +301,7 @@ class BollingerCycles(MLPreview):
                             symbol=symbol,
                             name=asset.name or symbol,
                             entry_at=entry,
-                            expires_at=entry + 3 * seconds,
+                            expires_at=entry + LIVE_ATTEMPTS * seconds,
                             cycle_seconds=seconds,
                             direction=pattern["direction"],
                             payout=asset.payout,
@@ -309,7 +311,7 @@ class BollingerCycles(MLPreview):
                             version=VERSION,
                             observed_at=now,
                             gates={"cycle": True, "reentry": True, "rejection_min": 0.6},
-                            experiment={"cycle_seconds": seconds},
+                            experiment={"cycle_seconds": seconds, "attempts": LIVE_ATTEMPTS},
                         )
                     )
         # Stable ranking, not an invented probability; best payout then longer period.
@@ -346,7 +348,8 @@ class BollingerCycles(MLPreview):
                 await asyncio.to_thread(self.journal.finish, identifier, "CANCELLED")
                 continue
             used.add((plan["symbol"], plan["cycle_seconds"]))
-            plan["virtual"] = await asyncio.to_thread(self.wallet.enroll, identifier)
+            plan["virtual"] = (await asyncio.to_thread(self.wallet.enroll, identifier)
+                               if attempt_limit(plan) == 3 else None)
             await asyncio.to_thread(
                 self.journal.attach_virtual, identifier, plan["virtual"]
             )
@@ -436,9 +439,9 @@ class BollingerCycles(MLPreview):
                 self.clock(),
                 self.archive_path,
             )
-            outcomes = (attempts + ["PENDING"] * 3)[:3]
+            outcomes = (attempts + ["PENDING"] * attempt_limit(plan))[:attempt_limit(plan)]
             self.card_cache[row["id"]] = outcomes
-            if row.get("sent_at") is not None:
+            if row.get("sent_at") is not None and attempt_limit(plan) == 3:
                 await asyncio.to_thread(self.wallet.settle, row["id"], outcomes)
             if result != "PENDING":
                 await asyncio.to_thread(
@@ -483,7 +486,7 @@ class BollingerCycles(MLPreview):
                     self.clock(),
                     self.archive_path,
                 )
-                outcomes = (attempts + ["PENDING"] * 3)[:3]
+                outcomes = (attempts + ["PENDING"] * attempt_limit(plan))[:attempt_limit(plan)]
             text = card(plan, outcomes, None if result == "PENDING" else result)
             if plan.get("virtual") and result != "PENDING":
                 plan["virtual"]["delta"] = await asyncio.to_thread(

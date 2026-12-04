@@ -95,7 +95,7 @@ class StatisticsPeriodTests(unittest.TestCase):
             other_detail = community.cycle_dashboard("bb_reentry", period="all", owner=True)
             subscribers = community.compact_overview("all", "all")
             m5 = community.compact_overview("5", "all")
-        self.assertIn("S1 · Боллинджер ×3", owner)
+        self.assertIn("S1 · Боллинджер", owner)
         self.assertIn("M2 · 50.0% · ✅ 1 / ❌ 1", owner)
         self.assertIn("M5 · 100.0% · ✅ 1 / ❌ 0", owner)
         self.assertIn("M15 · —", owner)

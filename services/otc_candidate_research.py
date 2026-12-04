@@ -116,7 +116,8 @@ class TickSampler:
             targets = [row["entry_at"] + d for d in DELAYS] + [row["expires_at"]]
             seconds = row.get("experiment", {}).get("cycle_seconds")
             if seconds and row.get("experiment", {}).get("attempts", 3) != 1:
-                targets += [row["entry_at"] + seconds, row["entry_at"] + 2 * seconds]
+                count = int((row["expires_at"]-row["entry_at"])/seconds)
+                targets += [row["entry_at"] + i*seconds for i in range(1, min(count, 5))]
             for target in targets:
                 if target > now:
                     self.targets.setdefault(row["symbol"], set()).add(target)

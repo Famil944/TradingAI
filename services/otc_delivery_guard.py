@@ -72,8 +72,10 @@ def claim(path, selected, source, now=None, *, exclusive_timeframe=False):
     the strict scoped lock lasts until the scheduled third attempt ends.
     """
     duration = selected["expires_at"] - selected["entry_at"]
-    if exclusive_timeframe and duration not in (3 * 60, 3 * 120, 3 * 300, 3 * 900):
-        raise ValueError("Exclusive live timeframe must be M1/M2/M5/M15 x3")
+    if exclusive_timeframe and duration not in (180,240,360,480,900,1200,2700,3600):
+        raise ValueError("Exclusive live timeframe must be M1/M2/M5/M15 x3/x4")
+    seconds = selected.get("cycle_seconds") or selected.get("experiment",{}).get("cycle_seconds") or duration/3
+    scopes = (3*seconds,4*seconds)
     with closing(sqlite3.connect(path, timeout=1)) as db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("""CREATE TABLE IF NOT EXISTS claims(
@@ -110,15 +112,15 @@ def claim(path, selected, source, now=None, *, exclusive_timeframe=False):
             overlaps = (
                 db.execute(
                     "SELECT 1 FROM strategy_timeframe_claims "
-                    "WHERE source=? AND (expires_at-entry_at)=? "
+                    "WHERE source=? AND (expires_at-entry_at) IN (?,?) "
                     "AND entry_at<? AND expires_at>? LIMIT 1",
-                    (source, duration, selected["expires_at"], selected["entry_at"]),
+                    (source, *scopes, selected["expires_at"], selected["entry_at"]),
                 ).fetchone()
                 or db.execute(
                     "SELECT 1 FROM claims WHERE source=? "
-                    "AND (expires_at-entry_at)=? "
+                    "AND (expires_at-entry_at) IN (?,?) "
                     "AND entry_at<? AND expires_at>? LIMIT 1",
-                    (source, duration, selected["expires_at"], selected["entry_at"]),
+                    (source, *scopes, selected["expires_at"], selected["entry_at"]),
                 ).fetchone()
             )
             if overlaps:

@@ -5,6 +5,7 @@ may verify deterministic arithmetic after prices are recovered, but its answer
 never supplies prices and never creates a trading signal.
 """
 
+from services.otc_attempts import attempt_limit
 import asyncio
 import json
 import logging
@@ -122,7 +123,7 @@ class UnknownRecovery:
         )
 
     def _reconstruct_cycle(
-        self, symbol, entry_at, seconds, direction, attempts, sources
+        self, symbol, entry_at, seconds, direction, attempts, sources, max_attempts=3
     ):
         """Rebuild the pre-published 3-attempt plan from canonical history.
 
@@ -133,7 +134,7 @@ class UnknownRecovery:
         attempts = list(attempts or [])
         sources = list(sources or [])
         audits = []
-        for index in range(3):
+        for index in range(max_attempts):
             if index < len(attempts) and attempts[index] in ("WIN", "DRAW"):
                 return (
                     attempts[: index + 1],
@@ -192,7 +193,7 @@ class UnknownRecovery:
                     False,
                 )
 
-        return attempts[:3], sources[:3], "LOSS", audits, False
+        return attempts[:max_attempts], sources[:max_attempts], "LOSS", audits, False
 
     def _recover_live(self):
         if not self.live_path.is_file():
@@ -211,6 +212,7 @@ class UnknownRecovery:
                     row["direction"],
                     old_attempts,
                     old_sources,
+                    max_attempts=attempt_limit(row),
                 )
                 if (
                     attempts != old_attempts
@@ -258,6 +260,7 @@ class UnknownRecovery:
                             old_attempts,
                             plan.get("attempt_sources")
                             or ["unconfirmed"] * len(old_attempts),
+                            max_attempts=attempt_limit(plan),
                         )
                     )
                     old_sources = plan.get("attempt_sources") or [

@@ -17,7 +17,7 @@ METHOD_LABELS = {
     "ema_pullback": "Откат EMA9/19",
     "exhaustion": "Свой метод · Истощение и отскок",
 }
-MAIN_LABEL = "Боллинджер ×3"
+MAIN_LABEL = "Боллинджер"
 
 
 def _db(path):
@@ -253,7 +253,7 @@ def describe(group, metric, seconds, since=0, limit=10, now=None):
     # Never silently merge different strategy versions or shadow with real delivery.
     rows.sort(key=lambda r: (r["resolved_at"], r["id"]))
     m = metrics(rows)
-    title = {"A": "Попытки", "B": "Сигналы ×3", "C": "Объединённые циклы ×6"}[metric]
+    title = {"A": "Попытки", "B": "Полные циклы", "C": "Объединённые циклы ×6"}[metric]
     expiry = "все экспирации" if seconds is None else "M" + str(seconds // 60)
     wr = f"{m['wr']:.1f}%" if m["wr"] is not None else "—"
     lines = [

@@ -1,5 +1,6 @@
 """Presentation of full three-attempt cycles, never broker trade executions."""
 from collections import Counter
+from services.otc_attempts import attempt_limit
 
 from services.otc_public_stats import _attempts, metrics
 
@@ -10,9 +11,10 @@ def cycle_summary(rows):
     for row in rows:
         attempts = _attempts(row.get("attempts", []))
         if row["outcome"] == "WIN" and attempts and attempts[-1] == "WIN":
-            if len(attempts) <= 3:
+            if len(attempts) <= 5:
                 stages[len(attempts)] += 1
-    summary["stages"] = [stages[i] for i in (1, 2, 3)]
+    count = max([3]+[max(attempt_limit(r),len(r.get("attempts",[]))) for r in rows])
+    summary["stages"] = [stages[i] for i in range(1,count+1)]
     summary["unclassified_wins"] = summary["win"] - sum(stages.values())
     return summary
 
@@ -20,14 +22,14 @@ def cycle_summary(rows):
 def cycle_block(title, rows, *, detailed=False):
     m = cycle_summary(rows)
     rate = f"{m['wr']:.1f}%" if m["known"] else "—"
-    first, second, third = m["stages"]
-    lines = [title, f"WR цикла ×3: {rate} · завершено {m['known']}",
+    count=len(m["stages"])
+    lines = [title, f"WR цикла ×{count}: {rate} · завершено {m['known']}",
              f"✅ Победы: {m['win']} · ❌ Поражения: {m['loss']}"]
+    names=("① Первая", "② Вторая", "③ Третья", "④ Четвёртая", "⑤ Пятая")
     if detailed:
-        lines.extend(["", "Победная попытка:",
-                      f"① Первая — {first}", f"② Вторая — {second}", f"③ Третья — {third}"])
+        lines.extend(["", "Победная попытка:"]+[f"{names[i]} — {v}" for i,v in enumerate(m["stages"])])
     else:
-        lines.append(f"Победы: ① {first}  ·  ② {second}  ·  ③ {third}")
+        lines.append("Победы: "+" · ".join(f"{i+1}: {v}" for i,v in enumerate(m["stages"])))
     if m["unclassified_wins"]:
         lines.append(f"Победы без номера попытки: {m['unclassified_wins']}")
     lines.append(f"⏳ В работе {m['pending']} · ➖ Ничьи {m['draw']} · ❔ Нет данных {m['unknown']}")
