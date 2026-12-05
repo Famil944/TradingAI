@@ -1,6 +1,6 @@
 """Background recovery of historically UNKNOWN OTC outcomes.
 
-Only canonical OTCharts history may change an outcome. Groq is audit-only: it
+Only canonical history or validated saved OTCharts ticks may change an outcome. Groq is audit-only: it
 may verify deterministic arithmetic after prices are recovered, but its answer
 never supplies prices and never creates a trading signal.
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from services.otc_strategies_live import (
     LiveStrategyJournal,
-    _canonical_outcome,
+    direction_outcome,
 )
 
 LOG = logging.getLogger(__name__)
@@ -99,6 +99,41 @@ class UnknownRecovery:
                 return []
 
     def _price(self, symbol, at):
+        return self._price_evidence(symbol, at)[0]
+
+    def _price_evidence(self, symbol, at):
+        canonical = self._history_price(symbol, at)
+        if canonical is not None:
+            return canonical, "otcharts_history"
+        samples = []
+        for filename in ("community-cycles.db", "bollinger-live-ticks.db",
+                         "consensus-shadow.db", "dmi-quality-shadow.db",
+                         "m1-cycles-shadow.db", "quality-4v5-shadow.db",
+                         "quality-shadow.db", "squeeze-chop-shadow.db",
+                         "exhaustion-shadow.db", "rsi2-shadow.db"):
+            path = self.root / "data" / filename
+            if not path.is_file():
+                continue
+            with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                try:
+                    rows = db.execute("SELECT tick_at,received_at,price FROM samples "
+                                      "WHERE symbol=? AND target=?", (symbol,at)).fetchall()
+                except sqlite3.OperationalError:
+                    continue
+            for tick,received,price in rows:
+                if (all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v)
+                        for v in (tick,received,price)) and price>0
+                        and at<=tick<=received<=at+2 and received<=self.clock()):
+                    samples.append((tick,received,price))
+        if not samples:
+            return None, "unconfirmed"
+        first = min(t for t,_,_ in samples)
+        prices = {p for t,_,p in samples if t==first}
+        if len(prices)!=1:
+            return None, "unconfirmed"  # conflicting copies of the same tick
+        return prices.pop(), "otcharts_tick_recovered"
+
+    def _history_price(self, symbol, at):
         if not self.archive_path.is_file():
             return None
         with closing(self._open(self.archive_path)) as db:
@@ -125,11 +160,11 @@ class UnknownRecovery:
     def _reconstruct_cycle(
         self, symbol, entry_at, seconds, direction, attempts, sources, max_attempts=3
     ):
-        """Rebuild the pre-published 3-attempt plan from canonical history.
+        """Rebuild the pre-published plan from validated price evidence.
 
         A later attempt is eligible only when every earlier attempt is LOSS.
         Existing known outcomes are preserved. Missing/UNKNOWN/PENDING attempts
-        are filled only from exact unrevised OTCharts historical opens.
+        are filled only from unrevised historical opens or timely saved ticks.
         """
         attempts = list(attempts or [])
         sources = list(sources or [])
@@ -148,12 +183,9 @@ class UnknownRecovery:
 
             start = int(entry_at + index * seconds)
             end = start + seconds
-            entry_price = self._price(symbol, start)
-            expiry_price = self._price(symbol, end)
-            state = _canonical_outcome(
-                self.archive_path, symbol, start, end, direction
-            )
-            if state is None or entry_price is None or expiry_price is None:
+            entry_price, entry_source = self._price_evidence(symbol, start)
+            expiry_price, expiry_source = self._price_evidence(symbol, end)
+            if entry_price is None or expiry_price is None:
                 if len(attempts) <= index:
                     attempts.extend(["PENDING"] * (index - len(attempts)))
                     attempts.append("UNKNOWN")
@@ -165,6 +197,9 @@ class UnknownRecovery:
                     sources[index] = "unconfirmed"
                 return attempts, sources, "UNKNOWN", audits, True
 
+            state = direction_outcome(direction, entry_price, expiry_price)
+            source = (entry_source if entry_source==expiry_source
+                      else "otcharts_history+validated_tick")
             if len(attempts) <= index:
                 attempts.extend(["PENDING"] * (index - len(attempts)))
                 attempts.append(state)
@@ -172,9 +207,9 @@ class UnknownRecovery:
                 attempts[index] = state
             if len(sources) <= index:
                 sources.extend(["unconfirmed"] * (index - len(sources)))
-                sources.append("otcharts_history")
+                sources.append(source)
             else:
-                sources[index] = "otcharts_history"
+                sources[index] = source
             audits.append(
                 dict(
                     index=index,
@@ -182,6 +217,8 @@ class UnknownRecovery:
                     entry_price=entry_price,
                     expiry_price=expiry_price,
                     outcome=state,
+                    entry_source=entry_source,
+                    expiry_source=expiry_source,
                 )
             )
             if state in ("WIN", "DRAW"):
@@ -230,6 +267,8 @@ class UnknownRecovery:
                             entry_price=item["entry_price"],
                             expiry_price=item["expiry_price"],
                             outcome=item["outcome"],
+                            entry_source=item["entry_source"],
+                            expiry_source=item["expiry_source"],
                         )
                     )
                 if missing:
@@ -298,6 +337,8 @@ class UnknownRecovery:
                                 entry_price=item["entry_price"],
                                 expiry_price=item["expiry_price"],
                                 outcome=item["outcome"],
+                            entry_source=item["entry_source"],
+                            expiry_source=item["expiry_source"],
                             )
                         )
                     if missing:
