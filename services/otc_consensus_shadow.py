@@ -1,11 +1,12 @@
 """Frozen prospective same-pair/same-entry votes; never changes live delivery."""
 from services.otc_bollinger_live import quality_rejection
 from services.otc_community_cycles import signals
-from services.otc_shadow_variants import pattern_directions
 from services.otc_delivery_guard import check_data
-from services.otc_market import symbol_priority
 from services.otc_m1_cycles_shadow import METHODS, STRATEGIES
-from services.otc_quality_shadow import QualityShadow, report as paired_report
+from services.otc_market import symbol_priority
+from services.otc_quality_shadow import QualityShadow
+from services.otc_quality_shadow import report as paired_report
+from services.otc_shadow_variants import pattern_directions
 
 VERSION="consensus-m1-4v5-v1"
 VARIANTS={"base":"Контроль без отбора", "no_conflict":"Нет противоположного сигнала",
@@ -32,6 +33,13 @@ def candidates(snapshot,now):
             decisions["S1"]=s1
         votes={s:decisions.get(s,{}).get("direction") for s in STRATEGIES}
         votes={s:v if v in ("UP","DOWN") else None for s,v in votes.items()}
+        # Frozen before entry; future entry prices are joined only by the report.
+        from statistics import median
+        trs = [max(b.high-b.low, abs(b.high-a.close), abs(b.low-a.close))
+               for a,b in zip(closed[-21:],closed[-20:])]
+        lag = dict(version="entry-lag-v1", reference_at=closed[-1].time+60,
+                   reference_close=closed[-1].close, scale=median(trs) if trs else None,
+                   decision_at=now, decision_price=minutes[-1].close)
         asset=assets[symbol]
         for strategy,direction in votes.items():
             if direction is None:
@@ -41,7 +49,7 @@ def candidates(snapshot,now):
             no_conflict=not opponents
             row=dict(base,name=asset.name or symbol,payout=asset.payout,direction=direction,
                 version=VERSION+":"+strategy,evidence=decisions[strategy],votes=dict(votes),
-                supporters=supporters,opponents=opponents,
+                supporters=supporters,opponents=opponents,entry_lag=lag,
                 filter_reasons=dict(no_conflict=[] if no_conflict else ["opposing_strategy"],
                     agreement=(["opposing_strategy"] if opponents else [])+(["less_than_two"] if len(supporters)<2 else [])),
                 arms=dict(base=True,no_conflict=no_conflict,agreement=no_conflict and len(supporters)>=2),

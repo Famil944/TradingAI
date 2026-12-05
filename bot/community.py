@@ -310,6 +310,7 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
     title = "📊 Мой винрейт" if scope == "personal" else "📊 Винрейт"
     expiry = "Все экспирации" if timeframe == "all" else "M" + timeframe
     lines = [title, f"{PERIODS[period]} · {expiry}", "WR полного цикла · новые S1–S5 до 4 попыток; старые по своим правилам", ""]
+    unique_rows = []
     for code, _ in STRATEGIES:
         if source not in ("all", code):
             continue
@@ -317,6 +318,7 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
                 if stats_timestamp(r) >= since
                 and (timeframe == "all" or r["seconds"] == SECONDS[timeframe])
                 and (delivered is None or r["id"] in delivered)]
+        unique_rows.extend(rows)
         label = IDS[code] + (" · " + source_title(code) if owner or code == "exhaustion" else " · Стратегия " + IDS[code][1:])
         lines.append(cycle_compact(IDS[code], rows) if source == "all"
                      else cycle_block(label, rows, detailed=True))
@@ -324,6 +326,9 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
             lines.extend(["", expiry_lines(rows)])
         lines.append("")
     if source == "all":
+        from services.otc_grouped_cards import unique_entries
+        lines.extend([cycle_compact("Уникальные входы", unique_entries(unique_rows)),
+                      "Совпадающие входы S1–S5 учтены один раз. Расхождения результатов — ❔.", ""])
         lines.extend(["WR = ✅ / (✅ + ❌). ⏳ в работе · ➖ ничья · ❔ нет данных.",
                       "Нажми S1–S5 для подробностей.",
                       "Результаты прогнозов, не сделок на счёте."])

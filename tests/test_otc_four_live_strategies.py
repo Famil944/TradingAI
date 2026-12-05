@@ -419,7 +419,8 @@ class HistoricalAndSubscriberTests(unittest.IsolatedAsyncioTestCase):
                  patch.object(community, "reset_note", return_value=""):
                 overview = community.overview_text()
             self.assertIn("📊 Винрейт", overview)
-            self.assertEqual(overview.count("✅ 0 / ❌ 0"), 5)
+            self.assertEqual(overview.count("✅ 0 / ❌ 0"), 6)
+            self.assertIn("Уникальные входы", overview)
 
 
 

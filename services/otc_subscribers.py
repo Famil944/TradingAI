@@ -4,6 +4,7 @@ Never opens the owner's wallet and never copies the owner's Telegram message.
 Joining a public Telegram channel is handled by Telegram; this store is for
 people who send /start to the bot in a private chat.
 """
+from services.otc_grouped_cards import send_card, update_card, late_card
 from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import ACTIVE_TIMEFRAMES
 
@@ -681,13 +682,11 @@ class SubscriberRelay:
                 return
             try:
                 msg = await asyncio.wait_for(
-                    bot.send_message(chat_id, content, parse_mode=None), timeout
+                    send_card(bot, chat_id, row, content), timeout
                 )
                 if not in_window(row["entry_at"], self.clock()):
-                    await asyncio.wait_for(bot.edit_message_text(
-                        "⚠️ Сигнал опоздал — НЕ ВХОДИТЬ.",
-                        chat_id=chat_id, message_id=msg.message_id, parse_mode=None,
-                    ), 3)
+                    await asyncio.wait_for(late_card(bot, chat_id, msg.message_id, row,
+                              "⚠️ Сигнал опоздал — НЕ ВХОДИТЬ."), 3)
                     return
                 await asyncio.to_thread(
                     self.store.saved, chat_id, row["id"],
@@ -782,10 +781,7 @@ class SubscriberRelay:
                         if not retry.ready(self.clock()):
                             continue
                         try:
-                            await asyncio.wait_for(bot.edit_message_text(
-                                safe_text, chat_id=chat_id,
-                                message_id=already[0], parse_mode=None,
-                            ), 3)
+                            await asyncio.wait_for(update_card(bot, chat_id, already[0], row, safe_text), 3)
                             retry.success()
                             await asyncio.to_thread(
                                 self.store.saved, chat_id, row["id"],

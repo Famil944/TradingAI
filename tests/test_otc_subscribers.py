@@ -402,12 +402,14 @@ class CommandMenuTests(unittest.IsolatedAsyncioTestCase):
     def test_compact_winrate_excludes_pending_unknown_draw(self):
         from bot import community
         data = [
-            dict(seconds=60, outcome=outcome, sent_at=1000, attempts=[])
-            for outcome in ("WIN", "LOSS", "UNKNOWN", "DRAW", "PENDING")
+            dict(id=outcome, symbol="TEST", direction="UP", entry_at=1020+i*60,
+                 expires_at=1200+i*60, seconds=60, outcome=outcome, sent_at=1000, attempts=[])
+            for i,outcome in enumerate(("WIN", "LOSS", "UNKNOWN", "DRAW", "PENDING"))
         ]
         with patch.object(community, "snapshots", return_value=data), patch.object(community, "stats_since", return_value=0), patch.object(community, "reset_note", return_value=""):
             text = community.compact_overview("1")
-        self.assertEqual(text.count("50.0%"), 5)
+        self.assertEqual(text.count("50.0%"), 6)
+        self.assertIn("Уникальные входы · 50.0% · ✅ 1 / ❌ 1", text)
         self.assertIn("S1 · 50.0% · ✅ 1 / ❌ 1", text)
         self.assertIn("⏳ 1 · ➖ 1 · ❔ 1", text)
         self.assertIn("WR = ✅ / (✅ + ❌)", text)

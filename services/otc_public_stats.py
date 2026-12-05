@@ -82,6 +82,7 @@ def main_signals(path, since=0, *, include_cancelled=False):
             label=MAIN_LABEL,
             seconds=seconds,
             symbol=str(row["display_name"] or row["symbol"])[:90],
+            raw_symbol=row["symbol"],
             direction=row["direction"] if row["direction"] in ("UP", "DOWN") else "?",
             created_at=float(row["created_at"]),
             sent_at=float(row["sent_at"]),

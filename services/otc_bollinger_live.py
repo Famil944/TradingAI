@@ -1,4 +1,5 @@
 """Read-only three-attempt Bollinger plans. No orders or stake escalation."""
+from services.otc_grouped_cards import send_card, update_card, late_card
 
 from services.otc_attempts import attempt_limit, LIVE_ATTEMPTS
 from services.otc_edit_retry import EditRetry, edit_unavailable
@@ -47,6 +48,15 @@ def quality_rejection(pattern):
     if rebound / (high - low) < 0.6:
         return "weak_rejection"
     return None
+
+
+def grouped_signal(plan, identifier, outcomes=None, result="PENDING"):
+    from services.otc_public_stats import _attempts
+    return dict(id="main:"+identifier, origin="main", strategy="bollinger_live",
+                symbol=plan.get("name",plan["symbol"]), raw_symbol=plan["symbol"], direction=plan["direction"],
+                seconds=plan["cycle_seconds"], entry_at=plan["entry_at"],
+                expires_at=plan["expires_at"], outcome=result,
+                attempts=_attempts(outcomes or []))
 
 
 def card(plan, outcomes=None, result=None):
@@ -358,7 +368,7 @@ class BollingerCycles(MLPreview):
             try:
                 timeout = send_timeout(plan["entry_at"], self.clock())
                 message = await asyncio.wait_for(
-                    bot.send_message(chat_id, card(plan), parse_mode=None), timeout
+                    send_card(bot, chat_id, grouped_signal(plan, identifier), card(plan)), timeout
                 )
                 late = not in_window(plan["entry_at"], self.clock())
                 sent_at = self.clock()
@@ -372,11 +382,9 @@ class BollingerCycles(MLPreview):
                 if late:
                     await asyncio.to_thread(self.wallet.cancel, identifier)
                     try:
-                        await asyncio.wait_for(bot.edit_message_text(
-                            "⚠️ Сигнал опоздал — НЕ ВХОДИТЬ.\n" + plan["name"],
-                            chat_id=chat_id, message_id=message.message_id,
-                            parse_mode=None,
-                        ), 3)
+                        await asyncio.wait_for(late_card(bot, chat_id, message.message_id,
+                                  grouped_signal(plan, identifier),
+                                  "⚠️ Сигнал опоздал — НЕ ВХОДИТЬ.\n" + plan["name"]), 3)
                     except Exception:
                         logger.warning("Could not mark a late S1 card")
                 elif self.subscriber_relay is not None:
@@ -390,7 +398,7 @@ class BollingerCycles(MLPreview):
                                 version=plan["model_sha256"],
                                 label=self.label,
                                 seconds=plan["cycle_seconds"],
-                                symbol=plan["name"],
+                                symbol=plan["name"], raw_symbol=plan["symbol"],
                                 direction=plan["direction"],
                                 created_at=plan.get("observed_at", sent_at),
                                 sent_at=sent_at,
@@ -498,9 +506,8 @@ class BollingerCycles(MLPreview):
                 continue
             try:
                 await asyncio.wait_for(
-                    bot.edit_message_text(
-                        text, chat_id=chat_id, message_id=message_id, parse_mode=None
-                    ),
+                    update_card(bot, chat_id, message_id,
+                                grouped_signal(plan, identifier, outcomes, result), text),
                     3,
                 )
                 self.edit_retry.success()

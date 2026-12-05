@@ -620,12 +620,16 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag"):
         from services.otc_quality_shadow import report, STRATEGIES
         if action == "dmiquality":
             from services.otc_dmi_shadow import report
         elif action == "fivequality":
             from services.otc_five_shadow import report
+        elif action == "combinations":
+            from services.otc_consensus_research import report
+        elif action == "entrylag":
+            from services.otc_consensus_research import lag_report as report
         elif action == "consensusquality":
             from services.otc_consensus_shadow import report
         elif action == "squeezequality":
@@ -638,6 +642,8 @@ async def callback(query: types.CallbackQuery):
         text = await asyncio.to_thread(report, ROOT, selected, segment=segment)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text=code, callback_data=f"otc:{action}:{code}:{segment}") for code in STRATEGIES],
+            [InlineKeyboardButton(text="Сочетания", callback_data="otc:combinations:all:all"),
+             InlineKeyboardButton(text="Запаздывание", callback_data="otc:entrylag:all:all")],
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],

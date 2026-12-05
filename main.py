@@ -172,6 +172,8 @@ async def main(*, session_minutes=None, session_end=None):
     from services.otc_subscribers import SubscriberActivityMiddleware, SubscriberRelay
 
     # Only opt-in users with an active hourly session receive new forecasts.
+    from services.otc_grouped_cards import GroupedCards
+    bot.signal_cards = GroupedCards(ROOT / "data" / "grouped-cards.db")
     subscriber_relay = SubscriberRelay(
         ROOT,
         require_sessions=os.getenv("TRADINGAI_SUBSCRIBER_SESSIONS_ENABLED", "true").lower()

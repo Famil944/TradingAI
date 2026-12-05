@@ -4,6 +4,7 @@ Candidates are produced prospectively by the existing causal research engine.
 A candidate only becomes a LIVE forecast after Telegram confirms delivery
 *before* entry. Older research candidates remain research, never backfilled.
 """
+from services.otc_grouped_cards import send_card, update_card, late_card
 from services.otc_attempts import attempt_limit
 from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES
@@ -190,7 +191,7 @@ def load_live_signals(path, since=0):
             id=row["id"], origin="live", strategy=row["strategy"],
             version=row["version"], seconds=row["seconds"],
             label=METHOD_LABELS.get(row["strategy"], row["strategy"]),
-            symbol=display_name(row["symbol"], row["display_name"]),
+            symbol=display_name(row["symbol"], row["display_name"]), raw_symbol=row["symbol"],
             direction=row["direction"],
             created_at=row["created_at"], sent_at=row["sent_at"],
             entry_at=row["entry_at"], expires_at=row["expires_at"],
@@ -468,9 +469,9 @@ class LiveStrategyPublisher:
                 return
             from services.otc_public_stats import METHOD_LABELS
             signal = dict(
-                id=ident, origin="live", label=METHOD_LABELS[method],
+                id=ident, origin="live", strategy=method, label=METHOD_LABELS[method],
                 seconds=seconds,
-                symbol=display_name(row["symbol"], row.get("name")),
+                symbol=display_name(row["symbol"], row.get("name")), raw_symbol=row["symbol"],
                 direction=row["direction"], entry_at=row["entry_at"],
                 expires_at=row["expires_at"],
                 outcome="PENDING", attempts=[],
@@ -479,7 +480,7 @@ class LiveStrategyPublisher:
                 timeout = send_timeout(row["entry_at"], self.clock())
                 card_text = public_text(signal)
                 message = await asyncio.wait_for(
-                    bot.send_message(owner, card_text, parse_mode=None),
+                    send_card(bot, owner, signal, card_text),
                     timeout,
                 )
                 when = self.clock()
@@ -488,12 +489,9 @@ class LiveStrategyPublisher:
                     # A delivered late card is not counted as an actionable win.
                     await asyncio.to_thread(self.journal.not_delivered, ident)
                     try:
-                        await bot.edit_message_text(
+                        await late_card(bot, owner, message.message_id, signal,
                             "⚠️ Сигнал опоздал — НЕ ВХОДИТЬ.\n"
-                            + signal["label"] + " · " + signal["symbol"],
-                            chat_id=owner, message_id=message.message_id,
-                            parse_mode=None,
-                        )
+                            + signal["label"] + " · " + signal["symbol"])
                     except Exception:
                         LOG.warning("Could not mark a late owner card")
                     return
@@ -574,10 +572,10 @@ class LiveStrategyPublisher:
             try:
                 attempts = json.loads(row["attempts_json"] or "[]")
                 signal = dict(
-                    id=row["id"], origin="live",
+                    id=row["id"], origin="live", strategy=row["strategy"],
                     label=METHOD_LABELS.get(row["strategy"], row["strategy"]),
                     seconds=row["seconds"],
-                    symbol=display_name(row["symbol"], row.get("display_name")),
+                    symbol=display_name(row["symbol"], row.get("display_name")), raw_symbol=row["symbol"],
                     direction=row["direction"], entry_at=row["entry_at"],
                     expires_at=row["expires_at"],
                     outcome=row["outcome"], attempts=attempts,
@@ -586,10 +584,7 @@ class LiveStrategyPublisher:
                 sig = hashlib.sha256(content.encode()).hexdigest()
                 if sig == row["card_sha"]:
                     continue
-                await asyncio.wait_for(bot.edit_message_text(
-                    content, chat_id=owner, message_id=row["message_id"],
-                    parse_mode=None,
-                ), 3)
+                await asyncio.wait_for(update_card(bot, owner, row["message_id"], signal, content), 3)
                 self.edit_retry.success()
                 await asyncio.to_thread(self.journal.card_edited, row["id"], sig)
             except Exception as exc:

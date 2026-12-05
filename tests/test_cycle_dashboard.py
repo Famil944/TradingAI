@@ -14,7 +14,7 @@ from services.otc_public_stats import main_signals
 
 def signal(ident, outcome="WIN", attempts=None, seconds=120):
     return dict(id=ident, outcome=outcome, attempts=attempts if attempts is not None else ["WIN"],
-                seconds=seconds, sent_at=1000, created_at=995, entry_at=1020,
+                seconds=seconds, sent_at=1000, created_at=995, entry_at=1020, expires_at=1020+3*seconds,
                 origin="main", strategy="bollinger_live", symbol="TEST OTC", direction="UP")
 
 
