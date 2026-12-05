@@ -74,6 +74,28 @@ def allowed(chat_id):
     return settings.admin_chat_id > 0 and chat_id == settings.admin_chat_id
 
 
+def research_rows():
+    return [
+        [InlineKeyboardButton(text="🧪 Согласование · фон", callback_data="otc:consensusquality:all:all")],
+        [InlineKeyboardButton(text="🧪 Улучшения · новый тест", callback_data="otc:refinement:all:all")],
+    ]
+
+
+def archive_rows():
+    return [
+        [InlineKeyboardButton(text="RSI(2) · M2", callback_data="otc:rsishadow"),
+         InlineKeyboardButton(text="S5 · старый фон", callback_data="otc:exhaustion")],
+        [InlineKeyboardButton(text="Squeeze", callback_data="otc:squeezequality:SQ:all"),
+         InlineKeyboardButton(text="CHOP", callback_data="otc:squeezequality:all:all")],
+        [InlineKeyboardButton(text="Первый тест 3/4", callback_data="otc:quality:all:all"),
+         InlineKeyboardButton(text="ADX/DMI 3/4", callback_data="otc:dmiquality:all:all")],
+        [InlineKeyboardButton(text="ADX/DMI 4/5", callback_data="otc:fivequality:all:all"),
+         InlineKeyboardButton(text="M1 · старый фон", callback_data="otc:m1shadow:all")],
+        *research_rows(),
+        [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
+    ]
+
+
 def menu(chat_id, expanded=False):
     if service and getattr(getattr(service, "config", None), "cycles_only", False):
         selected = choices.get(chat_id, TIMEFRAMES)
@@ -95,13 +117,8 @@ def menu(chat_id, expanded=False):
                 [InlineKeyboardButton(text="📊 Статистика S1–S5", callback_data="c:cycles:all:today:1:global")],
                 [InlineKeyboardButton(text="👥 Пользователи", callback_data="c:users"),
                  InlineKeyboardButton(text="💡 Предложения", callback_data="c:queue")],
-                [InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
-                 InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")],
-                [InlineKeyboardButton(text="🧪 Качество · 4/5 попыток", callback_data="otc:fivequality:all:all")],
-                [InlineKeyboardButton(text="🧪 Без конфликта · S1–S5", callback_data="otc:consensusquality:all:all")],
-                [InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
-                 InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")],
-                [InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")],
+                *research_rows(),
+                *([[InlineKeyboardButton(text="📁 Архив тестов", callback_data="otc:researcharchive")]] if expanded else []),
                 [InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")],
                 [InlineKeyboardButton(text="⚙️ Дополнительно", callback_data="otc:more"),
                  InlineKeyboardButton(text="🔄 Обновить", callback_data="otc:panel:show")],
@@ -153,13 +170,9 @@ def menu(chat_id, expanded=False):
         InlineKeyboardButton(text="👥 Пользователи", callback_data="c:users"),
         InlineKeyboardButton(text="💡 Предложения", callback_data="c:queue"),
     ])
-    rows.append([InlineKeyboardButton(text="🧪 Фон · RSI(2)", callback_data="otc:rsishadow"),
-                 InlineKeyboardButton(text="🧪 S5 · История фона", callback_data="otc:exhaustion")])
-    rows.append([InlineKeyboardButton(text="🧪 Качество · 4/5 попыток", callback_data="otc:fivequality:all:all")])
-    rows.append([InlineKeyboardButton(text="🧪 Без конфликта · S1–S5", callback_data="otc:consensusquality:all:all")])
-    rows.append([InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
-                 InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")])
-    rows.append([InlineKeyboardButton(text="🧪 Фон M1 · S1–S5", callback_data="otc:m1shadow:all")])
+    rows.extend(research_rows())
+    if expanded:
+        rows.append([InlineKeyboardButton(text="📁 Архив тестов", callback_data="otc:researcharchive")])
     rows.append([InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")])
     if expanded:
         rows.append(
@@ -620,9 +633,20 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag"):
+    if action == "researcharchive":
+        await query.answer()
+        await render_menu(query.message, "📁 Архив тестов\nСтарые и не показавшие преимущества варианты. Данные сохранены.",
+                          reply_markup=InlineKeyboardMarkup(inline_keyboard=archive_rows()))
+        return
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate"):
         from services.otc_quality_shadow import report, STRATEGIES
-        if action == "dmiquality":
+        if action == "refinement":
+            from services.otc_consensus_refinement import report
+        elif action == "refinecollect":
+            from services.otc_consensus_refinement import collection_report as report
+        elif action == "refinevalidate":
+            from services.otc_consensus_refinement import validation_report as report
+        elif action == "dmiquality":
             from services.otc_dmi_shadow import report
         elif action == "fivequality":
             from services.otc_five_shadow import report
@@ -647,11 +671,10 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
-            [InlineKeyboardButton(text="🧪 Squeeze", callback_data="otc:squeezequality:SQ:all"),
-             InlineKeyboardButton(text="🧪 CHOP · S1–S5", callback_data="otc:squeezequality:all:all")],
-            [InlineKeyboardButton(text="🧪 Новый фон 4/5", callback_data="otc:fivequality:all:all")],
-            [InlineKeyboardButton(text="🧪 Новый ADX/DMI" if action == "quality" else "🧪 Первый тест",
-                                  callback_data="otc:dmiquality:all:all" if action == "quality" else "otc:quality:all:all")],
+            *research_rows(),
+            [InlineKeyboardButton(text="Сбор", callback_data=f"otc:refinecollect:{selected}:{segment}"),
+             InlineKeyboardButton(text="Следующие дни", callback_data=f"otc:refinevalidate:{selected}:{segment}")],
+            [InlineKeyboardButton(text="📁 Архив тестов", callback_data="otc:researcharchive")],
             [InlineKeyboardButton(text="🔄 Обновить", callback_data=query.data),
              InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
         return

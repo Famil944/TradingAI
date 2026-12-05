@@ -13,7 +13,7 @@ VARIANTS={"base":"Контроль без отбора", "no_conflict":"Нет �
           "agreement":"Согласны ≥2 · без противоположного"}
 
 
-def candidates(snapshot,now):
+def candidates(snapshot,now,live_prices=None):
     entry=int(now)//60*60+60
     if snapshot is None or not 15<=entry-now<=20:
         return []
@@ -37,9 +37,12 @@ def candidates(snapshot,now):
         from statistics import median
         trs = [max(b.high-b.low, abs(b.high-a.close), abs(b.low-a.close))
                for a,b in zip(closed[-21:],closed[-20:])]
-        lag = dict(version="entry-lag-v1", reference_at=closed[-1].time+60,
+        quote = (live_prices or {}).get(symbol)
+        valid_quote = quote is not None and 0 <= now-quote[1] <= 8 and quote[1] <= quote[2] <= now
+        lag = dict(version="entry-lag-v2", reference_at=closed[-1].time+60,
                    reference_close=closed[-1].close, scale=median(trs) if trs else None,
-                   decision_at=now, decision_price=minutes[-1].close)
+                   decision_at=now, decision_price=quote[0] if valid_quote else None,
+                   tick_at=quote[1] if valid_quote else None)
         asset=assets[symbol]
         for strategy,direction in votes.items():
             if direction is None:
@@ -66,8 +69,18 @@ class ConsensusShadow(QualityShadow):
     filename="consensus-shadow.db"
     label="Consensus S1-S5 4v5 v1"
 
+    def __init__(self, root, **kwargs):
+        super().__init__(root, **kwargs)
+        self.latest_prices = {}
+
+    def observe_tick(self, tick, now):
+        super().observe_tick(tick, now)
+        import math
+        if math.isfinite(tick.price) and tick.price > 0 and 0 <= now-tick.time <= 8:
+            self.latest_prices[tick.symbol] = (tick.price, tick.time, now)
+
     def candidate_rows(self,snapshot,now):
-        return candidates(snapshot,now)
+        return candidates(snapshot,now,dict(self.latest_prices))
 
 
 def report(root,strategy="all",now=None,*,segment="all"):
