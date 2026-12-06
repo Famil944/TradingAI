@@ -91,7 +91,7 @@ def test_main_menu_hides_retired_experiments_but_archive_keeps_them():
     with patch.object(ui, "service", service):
         buttons = [b for row in ui.menu(1).inline_keyboard for b in row]
         actions = {b.callback_data for b in buttons}
-        assert "otc:refinement:all:all" in actions
+        assert "otc:refinement:all:all" not in actions
         assert not any(
             "squeezequality" in a or "rsishadow" in a or "fivequality" in a
             for a in actions
@@ -104,3 +104,13 @@ def test_main_menu_hides_retired_experiments_but_archive_keeps_them():
         assert "otc:researcharchive" in expanded
     archive = {b.callback_data for row in ui.archive_rows() for b in row}
     assert "otc:squeezequality:all:all" in archive
+
+
+def test_stopped_experiment_keeps_sampler_but_never_creates_candidates(tmp_path):
+    engine = ConsensusRefinement(tmp_path, clock=lambda: 9040)
+    candidate = refine(row(["S1", "S5"]))
+    engine.journal.record([candidate])
+    stopped = ConsensusRefinement(tmp_path, clock=lambda: 9041, collect=False)
+    assert stopped.candidate_rows(snapshot(), 9041) == []
+    assert 9360 in stopped.sampler.targets["A"]
+    assert "сбор остановлен" in report(tmp_path, now=9041)

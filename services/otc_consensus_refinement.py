@@ -88,7 +88,13 @@ class ConsensusRefinement(ConsensusShadow):
     filename = "consensus-refinement.db"
     label = "Agreement refinement v1"
 
+    def __init__(self, root, *, collect=True, **kwargs):
+        super().__init__(root, **kwargs)
+        self.collect = collect
+
     def candidate_rows(self, snapshot, now):
+        if not self.collect:
+            return []
         # Freeze the original candidate choice BEFORE applying new filters.
         return [
             refine(r)
@@ -156,15 +162,15 @@ def report(root, strategy="all", now=None, *, segment="all", phase="all"):
     lines = [
         "🧪 Улучшение согласования · M1",
         label,
-        "Уникальные входы; только новый фон, основа без изменений.",
+        "Архив: сбор остановлен. Последние циклы досчитываются.",
     ]
     if cutoff:
         lines.append(
-            "Проверка с "
+            "Граница периодов архива: "
             + datetime.fromtimestamp(cutoff, MSK).strftime("%d.%m %H:%M МСК")
         )
     else:
-        lines.append("Ожидаем первые подходящие сигналы.")
+        lines.append("В архиве пока нет сигналов.")
     for arm, title in ARMS.items():
         selected = [(k, r) for k, r in unique.items() if r["arms"].get(arm)]
         first = Counter(cache[k][4][0][0] for k, r in selected if cache[k][4][0])

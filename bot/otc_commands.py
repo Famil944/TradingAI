@@ -77,12 +77,12 @@ def allowed(chat_id):
 def research_rows():
     return [
         [InlineKeyboardButton(text="🧪 Согласование · фон", callback_data="otc:consensusquality:all:all")],
-        [InlineKeyboardButton(text="🧪 Улучшения · новый тест", callback_data="otc:refinement:all:all")],
     ]
 
 
 def archive_rows():
     return [
+        [InlineKeyboardButton(text="Улучшения · остановлен", callback_data="otc:refinement:all:all")],
         [InlineKeyboardButton(text="RSI(2) · M2", callback_data="otc:rsishadow"),
          InlineKeyboardButton(text="S5 · старый фон", callback_data="otc:exhaustion")],
         [InlineKeyboardButton(text="Squeeze", callback_data="otc:squeezequality:SQ:all"),
