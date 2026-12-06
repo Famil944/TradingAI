@@ -638,9 +638,11 @@ async def callback(query: types.CallbackQuery):
         await render_menu(query.message, "📁 Архив тестов\nСтарые и не показавшие преимущества варианты. Данные сохранены.",
                           reply_markup=InlineKeyboardMarkup(inline_keyboard=archive_rows()))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks", "structureexit"):
         from services.otc_quality_shadow import report, STRATEGIES
-        if action == "repeatchecks":
+        if action == "structureexit":
+            from services.otc_structure_exit import report
+        elif action == "repeatchecks":
             from services.otc_repeat_diagnostics import report
         elif action == "refinement":
             from services.otc_consensus_refinement import report
@@ -673,7 +675,8 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
-            [InlineKeyboardButton(text="Перед перекрытиями", callback_data="otc:repeatchecks:all:all")],
+            [InlineKeyboardButton(text="Перед перекрытиями", callback_data="otc:repeatchecks:all:all"),
+             InlineKeyboardButton(text="Отмена перекрытий", callback_data="otc:structureexit:all:all")],
             *research_rows(),
             [InlineKeyboardButton(text="Сбор", callback_data=f"otc:refinecollect:{selected}:{segment}"),
              InlineKeyboardButton(text="Следующие дни", callback_data=f"otc:refinevalidate:{selected}:{segment}")],

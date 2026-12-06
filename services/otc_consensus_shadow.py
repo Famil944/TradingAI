@@ -38,6 +38,8 @@ def candidates(snapshot,now,live_prices=None):
         # All votes exist at the SAME cutoff. Future/forming candles never vote.
         closed=[b for b in minutes if b.time+60<=entry-60]
         decisions, votes = votes_for(closed, entry-60)
+        from services.otc_structure_exit import anchor
+        structure_exit = anchor(closed)
         # Frozen before entry; future entry prices are joined only by the report.
         from statistics import median
         trs = [max(b.high-b.low, abs(b.high-a.close), abs(b.low-a.close))
@@ -57,7 +59,7 @@ def candidates(snapshot,now,live_prices=None):
             no_conflict=not opponents
             row=dict(base,name=asset.name or symbol,payout=asset.payout,direction=direction,
                 version=VERSION+":"+strategy,evidence=decisions[strategy],votes=dict(votes),
-                supporters=supporters,opponents=opponents,entry_lag=lag,
+                supporters=supporters,opponents=opponents,entry_lag=lag,structure_exit=structure_exit,
                 filter_reasons=dict(no_conflict=[] if no_conflict else ["opposing_strategy"],
                     agreement=(["opposing_strategy"] if opponents else [])+(["less_than_two"] if len(supporters)<2 else [])),
                 arms=dict(base=True,no_conflict=no_conflict,agreement=no_conflict and len(supporters)>=2),

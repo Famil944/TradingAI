@@ -60,6 +60,9 @@ class RepeatDiagnostics:
             _, votes = votes_for(histories[row["symbol"]], target - 60)
             supporters = [s for s, v in votes.items() if v == row["direction"]]
             opponents = [s for s, v in votes.items() if v and v != row["direction"]]
+            from services.otc_structure_exit import check
+            closed = [b for b in histories[row["symbol"]] if b.time+60 <= target-60]
+            structural = check(row, closed, target-60)
             results[key] = dict(
                 symbol=row["symbol"],
                 entry_at=row["entry_at"],
@@ -72,6 +75,7 @@ class RepeatDiagnostics:
                 supporters=supporters,
                 opponents=opponents,
                 agreement=len(supporters) >= 2 and not opponents,
+                structure_exit=structural,
             )
         return list(results.values())
 
