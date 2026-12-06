@@ -638,9 +638,13 @@ async def callback(query: types.CallbackQuery):
         await render_menu(query.message, "📁 Архив тестов\nСтарые и не показавшие преимущества варианты. Данные сохранены.",
                           reply_markup=InlineKeyboardMarkup(inline_keyboard=archive_rows()))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks", "structureexit"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks", "structureexit", "pairselection", "singleentry"):
         from services.otc_quality_shadow import report, STRATEGIES
-        if action == "structureexit":
+        if action == "pairselection":
+            from services.otc_pair_selection import report
+        elif action == "singleentry":
+            from services.otc_consensus_research import single_entry_report as report
+        elif action == "structureexit":
             from services.otc_structure_exit import report
         elif action == "repeatchecks":
             from services.otc_repeat_diagnostics import report
@@ -669,12 +673,14 @@ async def callback(query: types.CallbackQuery):
         await query.answer()
         text = await asyncio.to_thread(report, ROOT, selected, segment=segment)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=code, callback_data=f"otc:{action}:{code}:{segment}") for code in STRATEGIES],
+            *([[InlineKeyboardButton(text=code, callback_data=f"otc:{action}:{code}:{segment}") for code in STRATEGIES]] if action != "pairselection" else []),
             [InlineKeyboardButton(text="Сочетания", callback_data="otc:combinations:all:all"),
              InlineKeyboardButton(text="Запаздывание", callback_data="otc:entrylag:all:all")],
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
+            [InlineKeyboardButton(text="Выбор пары", callback_data="otc:pairselection:all:all"),
+             InlineKeyboardButton(text="Один вход", callback_data="otc:singleentry:all:all")],
             [InlineKeyboardButton(text="Перед перекрытиями", callback_data="otc:repeatchecks:all:all"),
              InlineKeyboardButton(text="Отмена перекрытий", callback_data="otc:structureexit:all:all")],
             *research_rows(),

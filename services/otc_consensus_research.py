@@ -120,3 +120,60 @@ def report(root, strategy="all", now=None, *, segment="all", mode="combinations"
 
 def lag_report(root, strategy="all", now=None, *, segment="all"):
     return report(root, strategy, now, segment=segment, mode="lag")
+
+
+def single_entry_report(root, strategy="all", now=None, *, segment="all"):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from services.otc_consensus_refinement import money
+
+    root = Path(root)
+    now = time.time() if now is None else now
+    rows, prices, _ = load_evidence(root, now, "consensus-shadow.db")
+    unique = {}
+    for r in rows:
+        if not r["arms"].get("agreement"):
+            continue
+        if strategy != "all" and r["experiment"]["strategy"] != strategy:
+            continue
+        if segment == "nearhour" and int(r["entry_at"]) % 3600 < 45 * 60:
+            continue
+        unique.setdefault((r["symbol"], r["entry_at"], r["direction"]), r)
+    groups = defaultdict(list)
+    for r in unique.values():
+        a, _, o = evaluate_cycle(
+            dict(r, seconds=60),
+            prices,
+            now,
+            root / "data/market-history.db",
+            max_attempts=1,
+        )
+        day = datetime.fromtimestamp(r["entry_at"], ZoneInfo("Europe/Moscow")).strftime(
+            "%d.%m.%Y"
+        )
+        item = (o, money(a, r["payout"], 1)[0])
+        groups["Всего"].append(item)
+        groups[day].append(item)
+    lines = [
+        "🧪 Согласование · один вход",
+        "Уникальные входы, M1, без перекрытий. Ставка 100 ₽, выплата при сигнале.",
+    ]
+    for label, items in [("Всего", groups["Всего"])] + [
+        (k, v) for k, v in groups.items() if k != "Всего"
+    ][-7:]:
+        c = Counter(o for o, p in items)
+        known = c["WIN"] + c["LOSS"]
+        wr = f"{100 * c['WIN'] / known:.1f}%" if known else "—"
+        lines.extend(
+            [
+                "",
+                f"{label}: WR {wr}",
+                f"✅{c['WIN']} ❌{c['LOSS']} ➖{c['DRAW']} ❔{c['UNKNOWN']} ⏳{c['PENDING']}",
+                f"Модель известных исходов: {sum(p for o, p in items):+.0f} ₽",
+            ]
+        )
+    lines.append(
+        "\nИстория существующего согласования, не новый тест. Ничья: 0 ₽; неизвестные/ожидающие не посчитаны как прибыль или убыток. Исполнение и доступность средств не моделируются."
+    )
+    return "\n".join(lines)
