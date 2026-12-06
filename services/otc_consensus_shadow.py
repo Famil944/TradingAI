@@ -13,6 +13,16 @@ VARIANTS={"base":"Контроль без отбора", "no_conflict":"Нет �
           "agreement":"Согласны ≥2 · без противоположного"}
 
 
+def votes_for(minutes, cutoff):
+    closed = [b for b in minutes if b.time+60 <= cutoff]
+    decisions = {METHODS[k]:v for k,v in signals(closed,60,cutoff).items() if k in METHODS}
+    s1 = pattern_directions(closed,60,cutoff).get("bollinger_reversal")
+    if s1 and quality_rejection(s1) is None:
+        decisions["S1"] = s1
+    votes = {s:decisions.get(s,{}).get("direction") for s in STRATEGIES}
+    return decisions, {s:v if v in ("UP","DOWN") else None for s,v in votes.items()}
+
+
 def candidates(snapshot,now,live_prices=None):
     entry=int(now)//60*60+60
     if snapshot is None or not 15<=entry-now<=20:
@@ -27,12 +37,7 @@ def candidates(snapshot,now,live_prices=None):
             continue
         # All votes exist at the SAME cutoff. Future/forming candles never vote.
         closed=[b for b in minutes if b.time+60<=entry-60]
-        decisions={METHODS[k]:v for k,v in signals(closed,60,entry-60).items() if k in METHODS}
-        s1=pattern_directions(closed,60,entry-60).get("bollinger_reversal")
-        if s1 and quality_rejection(s1) is None:
-            decisions["S1"]=s1
-        votes={s:decisions.get(s,{}).get("direction") for s in STRATEGIES}
-        votes={s:v if v in ("UP","DOWN") else None for s,v in votes.items()}
+        decisions, votes = votes_for(closed, entry-60)
         # Frozen before entry; future entry prices are joined only by the report.
         from statistics import median
         trs = [max(b.high-b.low, abs(b.high-a.close), abs(b.low-a.close))
@@ -72,12 +77,20 @@ class ConsensusShadow(QualityShadow):
     def __init__(self, root, **kwargs):
         super().__init__(root, **kwargs)
         self.latest_prices = {}
+        from services.otc_repeat_diagnostics import RepeatDiagnostics
+        self.repeat_diagnostics = (RepeatDiagnostics(self.journal.path, self.clock())
+                                   if self.filename == "consensus-shadow.db" else None)
 
     def observe_tick(self, tick, now):
         super().observe_tick(tick, now)
         import math
         if math.isfinite(tick.price) and tick.price > 0 and 0 <= now-tick.time <= 8:
             self.latest_prices[tick.symbol] = (tick.price, tick.time, now)
+
+    async def tick(self, session, cycles):
+        await super().tick(session, cycles)
+        if self.repeat_diagnostics is not None:
+            await self.repeat_diagnostics.collect(self, session, cycles)
 
     def candidate_rows(self,snapshot,now):
         return candidates(snapshot,now,dict(self.latest_prices))

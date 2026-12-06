@@ -638,9 +638,11 @@ async def callback(query: types.CallbackQuery):
         await render_menu(query.message, "📁 Архив тестов\nСтарые и не показавшие преимущества варианты. Данные сохранены.",
                           reply_markup=InlineKeyboardMarkup(inline_keyboard=archive_rows()))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks"):
         from services.otc_quality_shadow import report, STRATEGIES
-        if action == "refinement":
+        if action == "repeatchecks":
+            from services.otc_repeat_diagnostics import report
+        elif action == "refinement":
             from services.otc_consensus_refinement import report
         elif action == "refinecollect":
             from services.otc_consensus_refinement import collection_report as report
@@ -671,6 +673,7 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
              InlineKeyboardButton(text="Все часы", callback_data=f"otc:{action}:{selected}:all"),
              InlineKeyboardButton(text="Перед закрытием H1", callback_data=f"otc:{action}:{selected}:nearhour")],
+            [InlineKeyboardButton(text="Перед перекрытиями", callback_data="otc:repeatchecks:all:all")],
             *research_rows(),
             [InlineKeyboardButton(text="Сбор", callback_data=f"otc:refinecollect:{selected}:{segment}"),
              InlineKeyboardButton(text="Следующие дни", callback_data=f"otc:refinevalidate:{selected}:{segment}")],
