@@ -119,6 +119,7 @@ def menu(chat_id, expanded=False):
                  InlineKeyboardButton(text="💡 Предложения", callback_data="c:queue")],
                 [InlineKeyboardButton(text="S5 / S4 / пауза", callback_data="otc:selective:all:all"),
                  InlineKeyboardButton(text="Ложный пробой", callback_data="otc:falsebreak:all:all")],
+                [InlineKeyboardButton(text="Ордер-блок · 24 ч", callback_data="otc:orderblock:all:all")],
                 *research_rows(),
                 *([[InlineKeyboardButton(text="📁 Архив тестов", callback_data="otc:researcharchive")]] if expanded else []),
                 [InlineKeyboardButton(text="📢 Объявления и опросы", callback_data="a:menu")],
@@ -640,9 +641,11 @@ async def callback(query: types.CallbackQuery):
         await render_menu(query.message, "📁 Архив тестов\nСтарые и не показавшие преимущества варианты. Данные сохранены.",
                           reply_markup=InlineKeyboardMarkup(inline_keyboard=archive_rows()))
         return
-    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks", "structureexit", "pairselection", "singleentry", "selective", "falsebreak"):
+    if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks", "structureexit", "pairselection", "singleentry", "selective", "falsebreak", "orderblock"):
         from services.otc_quality_shadow import report, STRATEGIES
-        if action == "falsebreak":
+        if action == "orderblock":
+            from services.otc_order_block_shadow import report
+        elif action == "falsebreak":
             from services.otc_false_break_shadow import report
         elif action == "selective":
             from services.otc_selective_shadow import report
@@ -679,7 +682,7 @@ async def callback(query: types.CallbackQuery):
         await query.answer()
         text = await asyncio.to_thread(report, ROOT, selected, segment=segment)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            *([[InlineKeyboardButton(text=code, callback_data=f"otc:{action}:{code}:{segment}") for code in STRATEGIES]] if action not in ("pairselection", "falsebreak") else []),
+            *([[InlineKeyboardButton(text=code, callback_data=f"otc:{action}:{code}:{segment}") for code in STRATEGIES]] if action not in ("pairselection", "falsebreak", "orderblock") else []),
             [InlineKeyboardButton(text="Сочетания", callback_data="otc:combinations:all:all"),
              InlineKeyboardButton(text="Запаздывание", callback_data="otc:entrylag:all:all")],
             [InlineKeyboardButton(text="Все S", callback_data=f"otc:{action}:all:{segment}"),
@@ -691,6 +694,7 @@ async def callback(query: types.CallbackQuery):
              InlineKeyboardButton(text="Отмена перекрытий", callback_data="otc:structureexit:all:all")],
             [InlineKeyboardButton(text="S5 / S4 / пауза", callback_data="otc:selective:all:all"),
                  InlineKeyboardButton(text="Ложный пробой", callback_data="otc:falsebreak:all:all")],
+                [InlineKeyboardButton(text="Ордер-блок · 24 ч", callback_data="otc:orderblock:all:all")],
             *research_rows(),
             [InlineKeyboardButton(text="Сбор", callback_data=f"otc:refinecollect:{selected}:{segment}"),
              InlineKeyboardButton(text="Следующие дни", callback_data=f"otc:refinevalidate:{selected}:{segment}")],

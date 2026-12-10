@@ -201,8 +201,9 @@ async def main(*, session_minutes=None, session_end=None):
     from services.otc_pair_selection import PairSelectionShadow
     from services.otc_selective_shadow import SelectiveShadow
     from services.otc_false_break_shadow import FalseBreakShadow
+    from services.otc_order_block_shadow import OrderBlockShadow
     from services.otc_live_policy import PAUSED_METHODS
-    service.early_observer = ShadowObservers(RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT), DMIShadow(ROOT), FiveShadow(ROOT), SqueezeShadow(ROOT), ConsensusShadow(ROOT), ConsensusRefinement(ROOT, collect=False), PairSelectionShadow(ROOT), SelectiveShadow(ROOT), FalseBreakShadow(ROOT))
+    service.early_observer = ShadowObservers(RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT), DMIShadow(ROOT), FiveShadow(ROOT), SqueezeShadow(ROOT), ConsensusShadow(ROOT), ConsensusRefinement(ROOT, collect=False), PairSelectionShadow(ROOT), SelectiveShadow(ROOT), FalseBreakShadow(ROOT), OrderBlockShadow(ROOT))
     rsi_shadow_task = asyncio.create_task(service.early_observer.run(service, cycles))
     logging.getLogger(__name__).info("Shadow enabled: RSI2/exhaustion M2, S1-S5 M1 and quality paired 3v4 + DMI v1; S1-S5 live, four attempts; no research delivery")
     from services.otc_strategies_live import LiveStrategyPublisher
