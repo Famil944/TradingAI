@@ -100,7 +100,8 @@ class OrderBlockShadow(QualityShadow):
     filename = "order-block-shadow.db"
     label = "Order block first retest M1 four attempts v1"
 
-    def __init__(self, root, clock=time.time):
+    def __init__(self, root, clock=time.time, *, collect=True):
+        self.collect = collect
         super().__init__(root, clock=clock)
         with closing(sqlite3.connect(self.journal.path)) as db:
             db.execute('CREATE TABLE IF NOT EXISTS experiment_window(id INTEGER PRIMARY KEY,started REAL,ends REAL)')
@@ -110,7 +111,7 @@ class OrderBlockShadow(QualityShadow):
             db.commit()
 
     def candidate_rows(self, snapshot, now):
-        return candidates(snapshot, now) if self.started_at <= now < self.ends_at else []
+        return candidates(snapshot, now) if self.collect and self.started_at <= now < self.ends_at else []
 
 
 def model_net(states):
