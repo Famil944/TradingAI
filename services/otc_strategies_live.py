@@ -366,6 +366,8 @@ class LiveStrategyPublisher:
         self.snapshot_provider = None
         self.divergence_observer = None
         self.s5_divergence_observer = None
+        self.lab = None
+        self.session = None
         self._diagnostic = {key: 0 for key in (
             "candidates", "timeframe", "stale_or_timing", "reserved_duplicate",
             "claim_error", "overlap", "late", "owner_error", "sent", "relay_error",
@@ -470,6 +472,16 @@ class LiveStrategyPublisher:
                 self._diagnostic["late"] += 1
                 await asyncio.to_thread(self.journal.not_delivered, ident)
                 return
+            frozen = None
+            if self.lab is not None and seconds == 60 and row["expires_at"]-row["entry_at"] == 240:
+                try:
+                    history, _, quotes, _ = self.snapshot_provider()
+                    symbol = row["symbol"]
+                    frozen = (ident, row["entry_at"], row["direction"], tuple(history[symbol]),
+                              self.clock(), quotes.get(symbol),
+                              getattr(self.session, "_rotation_selected_at", {}).get(symbol))
+                except Exception:
+                    LOG.exception("Lab snapshot missed")
             from services.otc_public_stats import METHOD_LABELS
             signal = dict(
                 id=ident, origin="live", strategy=method, label=METHOD_LABELS[method],
@@ -531,6 +543,12 @@ class LiveStrategyPublisher:
                 self._diagnostic["owner_error"] += 1
                 LOG.exception("Strategy %s owner delivery failed", method)
                 await asyncio.to_thread(self.journal.not_delivered, ident)
+                return
+            if frozen is not None:
+                try:
+                    await asyncio.to_thread(self.lab.record, *frozen)
+                except Exception:
+                    LOG.exception("Lab record missed after delivery")
 
         await asyncio.gather(*(publish_row(row) for row in rows))
 
@@ -612,6 +630,12 @@ class LiveStrategyPublisher:
                     break
 
     async def run(self, bot, owner, session=None, cycles=None):
+        self.session = session
+        try:
+            from services.otc_lab import Lab
+            self.lab = await asyncio.to_thread(Lab, self.root, self.clock())
+        except Exception:
+            LOG.exception("Lab unavailable, publication continues")
         self.snapshot_provider = lambda: getattr(cycles, "snapshot", None)
         async def maintain():
             while True:

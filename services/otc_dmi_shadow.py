@@ -9,11 +9,11 @@ VERSION = "dmi-paired-3v4-v1"
 VARIANTS = {"base": "Контроль без нового фильтра", "dmi": "ADX/DMI + диапазон", "dmi_m5": "ADX/DMI + закрытая M5"}
 
 
-def dmi_features(minutes, cutoff, period=14):
-    bars = [b for b in minutes if b.time+60 <= cutoff][-150:]
-    if len(bars)<100 or bars[-1].time+60 != cutoff:
+def dmi_features(minutes, cutoff, period=14, *, bar_seconds=60):
+    bars = [b for b in minutes if b.time+bar_seconds <= cutoff][-150:]
+    if len(bars)<100 or bars[-1].time+bar_seconds != cutoff:
         return None
-    if any(b.time-a.time != 60 for a,b in zip(bars,bars[1:])):
+    if any(b.time-a.time != bar_seconds for a,b in zip(bars,bars[1:])):
         return None
     if any(not all(math.isfinite(v) and v>0 for v in (b.open,b.high,b.low,b.close))
            or not b.low<=min(b.open,b.close)<=max(b.open,b.close)<=b.high for b in bars):

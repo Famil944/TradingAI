@@ -76,6 +76,7 @@ def allowed(chat_id):
 
 def research_rows():
     return [
+        [InlineKeyboardButton(text="🧪 Лаборатория", callback_data="otc:lab:S2")],
         [InlineKeyboardButton(text="🧪 S5 · дивергенция RSI", callback_data="otc:s5divergence")],
         [InlineKeyboardButton(text="🧪 S2 · дивергенция RSI", callback_data="otc:s2divergence")],
     ]
@@ -624,6 +625,18 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="⚖️ Сравнение", callback_data="otc:earlyreport"),
              InlineKeyboardButton(text="Виртуальный баланс", callback_data="otc:wallet:show")],
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
+        ]))
+        return
+    if action == "lab":
+        from services.otc_lab import MODELS, report
+        model = parts[2] if len(parts) == 3 and parts[2] in MODELS else "S2"
+        await query.answer()
+        text = await asyncio.to_thread(report, ROOT, model)
+        await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=("✓ " if name == model else "") + name,
+                                  callback_data=f"otc:lab:{name}") for name in MODELS],
+            [InlineKeyboardButton(text="🔄 Обновить", callback_data=f"otc:lab:{model}"),
+             InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
     if action in ("s2divergence", "s5divergence"):
