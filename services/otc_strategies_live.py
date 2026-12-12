@@ -364,6 +364,7 @@ class LiveStrategyPublisher:
         self.uneditable_cards = set()
         self.subscriber_relay = subscriber_relay
         self.snapshot_provider = None
+        self.divergence_observer = None
         self._diagnostic = {key: 0 for key in (
             "candidates", "timeframe", "stale_or_timing", "reserved_duplicate",
             "claim_error", "overlap", "late", "owner_error", "sent", "relay_error",
@@ -501,6 +502,11 @@ class LiveStrategyPublisher:
                     hashlib.sha256(card_text.encode()).hexdigest()
                 )
                 self._diagnostic["sent"] += 1
+                if self.divergence_observer is not None:
+                    try:
+                        self.divergence_observer.observe_published(row, ident, when)
+                    except Exception:
+                        LOG.exception("S2 divergence capture missed; live delivery continues")
                 if self.subscriber_relay is not None:
                     try:
                         await self.subscriber_relay.publish_now(

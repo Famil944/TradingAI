@@ -51,6 +51,7 @@ class S5Control(QualityShadow):
             dict(
                 r,
                 version="selected-s5-control-v1",
+                cycle_seconds=60,
                 arms={"base": True},
                 experiment=dict(r["experiment"], strategy="S5", shadow_only=True),
             )

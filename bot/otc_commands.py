@@ -77,6 +77,7 @@ def allowed(chat_id):
 def research_rows():
     return [
         [InlineKeyboardButton(text="🧪 S5 · контроль", callback_data="otc:s5control")],
+        [InlineKeyboardButton(text="🧪 S2 · дивергенция RSI", callback_data="otc:s2divergence")],
     ]
 
 
@@ -624,6 +625,14 @@ async def callback(query: types.CallbackQuery):
              InlineKeyboardButton(text="Виртуальный баланс", callback_data="otc:wallet:show")],
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
+        return
+    if action == "s2divergence":
+        from services.otc_s2_divergence import report
+        await query.answer()
+        text = await asyncio.to_thread(report, ROOT)
+        await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔄 Обновить", callback_data="otc:s2divergence")],
+            [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
         return
     if action == "s5control":
         from services.otc_selected_portfolio import control_report

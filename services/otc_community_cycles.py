@@ -146,6 +146,13 @@ def prepare(snapshot, now, diagnostic=None, *, attempts=3, include_triple=True):
                     )
                 )
     if attempts == 4 and include_triple:
+        from services.otc_s2_divergence import feature
+        for r in rows:
+            if r['experiment']['method'] == 'bb_reentry' and r['experiment']['cycle_seconds'] == 60:
+                try:
+                    r['divergence'] = feature(history[r['symbol']], entry-60, r['direction'])
+                except Exception:
+                    LOG.exception('Divergence feature unavailable; S2 candidate unchanged')
         from services.otc_selected_portfolio import triple_candidates
         rows.extend(triple_candidates(snapshot, now))
     return rows

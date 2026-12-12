@@ -210,13 +210,16 @@ async def main(*, session_minutes=None, session_end=None):
                SelectiveShadow(ROOT), FalseBreakShadow(ROOT), OrderBlockShadow(ROOT, collect=False)]
     for observer in retired:
         observer.collect_enabled = False
-    service.early_observer = ShadowObservers(S5Control(ROOT), *retired)
+    from services.otc_s2_divergence import S2DivergenceShadow
+    divergence = S2DivergenceShadow(ROOT)
+    service.early_observer = ShadowObservers(S5Control(ROOT), divergence, *retired)
     rsi_shadow_task = asyncio.create_task(service.early_observer.run(service, cycles))
     logging.getLogger(__name__).info("Selected portfolio: triple agreement + S2 live M1 x4; S5 control shadow; retired collectors drain pending only")
     from services.otc_strategies_live import LiveStrategyPublisher
     strategy_engine = LiveStrategyPublisher(
         ROOT, subscriber_relay=subscriber_relay, paused_methods=PAUSED_METHODS
     )
+    strategy_engine.divergence_observer = divergence
     service.live_strategies = strategy_engine
     strategy_task = asyncio.create_task(
         strategy_engine.run(bot, settings.admin_chat_id, service, cycles)
