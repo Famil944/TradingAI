@@ -184,7 +184,7 @@ async def main(*, session_minutes=None, session_end=None):
         ROOT / "data" / "bollinger-cycles.db", label="Боллинджер ×3", per_horizon=True
     )
     await asyncio.to_thread(cycle_journal.cancel_future, time.time(), preserve_sent=True)
-    cycles = BollingerCycles(cycle_journal, subscriber_relay=subscriber_relay)
+    cycles = BollingerCycles(cycle_journal, subscriber_relay=subscriber_relay, publish_enabled=False)
     subscriber_relay.live_cycle = cycles
     service.cycle_preview = cycles
     cycle_task = asyncio.create_task(cycles.run(bot, settings.admin_chat_id))
@@ -203,9 +203,16 @@ async def main(*, session_minutes=None, session_end=None):
     from services.otc_false_break_shadow import FalseBreakShadow
     from services.otc_order_block_shadow import OrderBlockShadow
     from services.otc_live_policy import PAUSED_METHODS
-    service.early_observer = ShadowObservers(RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT), DMIShadow(ROOT), FiveShadow(ROOT), SqueezeShadow(ROOT), ConsensusShadow(ROOT), ConsensusRefinement(ROOT, collect=False), PairSelectionShadow(ROOT), SelectiveShadow(ROOT), FalseBreakShadow(ROOT), OrderBlockShadow(ROOT, collect=False))
+    from services.otc_selected_portfolio import S5Control
+    retired = [RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT),
+               DMIShadow(ROOT), FiveShadow(ROOT), SqueezeShadow(ROOT), ConsensusShadow(ROOT),
+               ConsensusRefinement(ROOT, collect=False), PairSelectionShadow(ROOT),
+               SelectiveShadow(ROOT), FalseBreakShadow(ROOT), OrderBlockShadow(ROOT, collect=False)]
+    for observer in retired:
+        observer.collect_enabled = False
+    service.early_observer = ShadowObservers(S5Control(ROOT), *retired)
     rsi_shadow_task = asyncio.create_task(service.early_observer.run(service, cycles))
-    logging.getLogger(__name__).info("Shadow enabled: RSI2/exhaustion M2, S1-S5 M1 and quality paired 3v4 + DMI v1; S1-S5 live, four attempts; no research delivery")
+    logging.getLogger(__name__).info("Selected portfolio: triple agreement + S2 live M1 x4; S5 control shadow; retired collectors drain pending only")
     from services.otc_strategies_live import LiveStrategyPublisher
     strategy_engine = LiveStrategyPublisher(
         ROOT, subscriber_relay=subscriber_relay, paused_methods=PAUSED_METHODS

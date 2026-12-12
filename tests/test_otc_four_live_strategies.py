@@ -412,7 +412,9 @@ class HistoricalAndSubscriberTests(unittest.IsolatedAsyncioTestCase):
                 for row in community.sources().inline_keyboard
                 for button in row
             ]
-            self.assertEqual(sum(x in ("S1", "S2", "S3", "S4") for x in labels), 4)
+            self.assertIn("Тройное согласование", labels)
+            self.assertIn("S2", labels)
+            self.assertNotIn("S3", labels)
             self.assertFalse(any("ФОН" in x for x in labels))
             with patch.object(community, "snapshots", return_value=[]), \
                  patch.object(community, "stats_since", return_value=0), \

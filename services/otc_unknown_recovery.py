@@ -110,7 +110,7 @@ class UnknownRecovery:
                          "consensus-shadow.db", "dmi-quality-shadow.db",
                          "m1-cycles-shadow.db", "quality-4v5-shadow.db",
                          "quality-shadow.db", "squeeze-chop-shadow.db",
-                         "exhaustion-shadow.db", "rsi2-shadow.db"):
+                         "exhaustion-shadow.db", "rsi2-shadow.db", "selected-s5-control.db"):
             path = self.root / "data" / filename
             if not path.is_file():
                 continue

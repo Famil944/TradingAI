@@ -102,6 +102,8 @@ class RSIShadow(EarlyLeadObserver):
         if now >= self.next_flush:
             self.next_flush = now + 2
             await self.flush()
+        if not getattr(self, 'collect_enabled', True):
+            return
         entry = int(now) // 60 * 60 + 60
         if not (session.running() and cycles.enabled and session.transport == 'live'
                 and self.snapshot is not None and 15 <= entry-now <= 20):

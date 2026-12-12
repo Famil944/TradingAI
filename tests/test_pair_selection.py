@@ -137,4 +137,4 @@ def test_paired_report_keeps_losing_quality_choice(tmp_path):
     ):
         text = report(tmp_path, now=10000)
     assert "Разный выбор: 1 окон" in text
-    assert "На 1 общих завершённых окнах разница ×4: -1592 ₽" in text
+    assert "На 1 общих завершённых окнах разница ×4: -2630 ₽" in text

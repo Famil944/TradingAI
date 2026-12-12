@@ -22,7 +22,8 @@ from contextlib import closing
 from pathlib import Path
 
 from services.otc_candidate_report import outcome as direction_outcome
-from services.otc_community_cycles import METHODS
+from services.otc_community_cycles import METHODS as RESEARCH_METHODS
+METHODS = dict(RESEARCH_METHODS, triple_agreement="Тройное согласование S1+S2+S5")
 from services.otc_community_cycles import VERSION as RESEARCH_VERSION
 from services.otc_delivery_guard import blocking_claim, check_data, claim, completed
 from services.otc_delivery_timing import MIN_LEAD, MAX_LEAD, in_window, send_timeout
@@ -30,11 +31,11 @@ from services.otc_public_broadcast import public_text
 from services.otc_validation_report import load
 
 LOG = logging.getLogger(__name__)
-LIVE_VERSION = "independent-cycles-four-attempts-v3"
+from services.otc_live_policy import LIVE_VERSION
 RECOVERY_GRACE = 180
 POLL_INTERVAL = 1.0
 # S1-S5 have independent strategy/timeframe reservations and one live window.
-STRATEGY_PRIORITY = {"bb_reentry": 0, "break_retest": 1, "ema_pullback": 2, "exhaustion": 3}
+STRATEGY_PRIORITY = {"triple_agreement": -1, "bb_reentry": 0, "break_retest": 1, "ema_pullback": 2, "exhaustion": 3}
 
 
 def _connect(path):

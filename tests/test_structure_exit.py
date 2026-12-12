@@ -87,7 +87,7 @@ def test_report_pairs_stopped_losses_against_full_losses(tmp_path):
         text = report(tmp_path, now=10000)
     assert "WR цикла: 0.0% · ✅0 ❌1" in text
     assert "остановлены с убытком: 1" in text
-    assert "разница +1400 ₽" in text and "Сокращены полные проигрыши: 1" in text
+    assert "разница +2438 ₽" in text and "Сокращены полные проигрыши: 1" in text
     assert len(text) < 4096
 
 

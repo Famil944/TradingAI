@@ -230,6 +230,8 @@ class PairSelectionShadow(QualityShadow):
         if now >= self.next_flush:
             self.next_flush = now + 2
             await self.flush()
+        if not getattr(self, 'collect_enabled', True):
+            return
         entry = int(now) // 60 * 60 + 60
         if not (
             session.running()
@@ -332,7 +334,7 @@ def report(root, strategy="all", now=None, *, segment="all"):
             f"Разный выбор: {different} окон.",
             f"На {len(paired)} общих завершённых окнах разница ×4: {sum(paired):+.0f} ₽.",
             "Оценка 0–100 — геометрия паттерна, не вероятность победы. Правила v1 фиксированы до исходов.",
-            "Ставки 100→200→400→800; выплата при сигнале. Частичные суммы не итоговый баланс. Только фон, без проверки исполнения и доступности средств.",
+            "Ставки 100→250→625→1562,50; выплата при сигнале. Частичные суммы не итоговый баланс. Только фон, без проверки исполнения и доступности средств.",
         ]
     )
     return "\n".join(lines)

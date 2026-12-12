@@ -36,7 +36,7 @@ MAX_SEND_AGE_SECONDS = 90
 POLL_SECONDS = 2  # fallback/reconciliation only; new signals are pushed immediately
 MAX_USERS_PER_TICK = 200
 TRIAL_DAYS = 7
-SIGNAL_SOURCES = ("main", "bb_reentry", "break_retest", "ema_pullback", "exhaustion")
+SIGNAL_SOURCES = ("main", "bb_reentry", "break_retest", "ema_pullback", "exhaustion", "triple_agreement")
 SIGNAL_TIMEFRAMES = (60, 120, 300, 900)  # M1 active; retain historical preferences.
 DAY = 86400
 SESSION_SECONDS = 3600
@@ -526,6 +526,9 @@ class Subscribers:
                 (chat_id,),
             ).fetchall()
         saved = dict(rows)
+        # A new model must not re-enable a user who disabled all its components.
+        if 'triple_agreement' not in saved:
+            saved['triple_agreement'] = any(saved.get(s, 1) for s in ('main', 'bb_reentry', 'exhaustion'))
         return {source: bool(saved.get(source, 1)) for source in SIGNAL_SOURCES}
 
     def set_source(self, chat_id, source, enabled):

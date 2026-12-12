@@ -51,9 +51,12 @@ def unique_entries(rows):
 def render(rows):
     signal = combine(rows)
     methods = sorted({STRATEGY_IDS.get(r.get("strategy"), "S?") for r in rows})
+    if 'Тройное согласование' in methods:
+        methods.remove('Тройное согласование')
+        methods.insert(0, 'Тройное согласование S1+S2+S5')
     lines = public_text(signal).splitlines()
     lines[0] = "СИГНАЛ · " + lines[0].split(" · ", 1)[1]
-    lines.insert(2, "Подтвердили: " + ", ".join(methods))
+    lines.insert(2, ("Модели: " if any(r.get('strategy') == 'triple_agreement' for r in rows) else "Подтвердили: ") + ", ".join(methods))
     if len({(r["outcome"], tuple(r.get("attempts") or [])) for r in rows}) > 1:
         lines.append(
             "Уточнение по методам: "

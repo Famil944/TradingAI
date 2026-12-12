@@ -63,7 +63,7 @@ def signals(minutes, seconds, asof):
     return decisions
 
 
-def prepare(snapshot, now, diagnostic=None, *, attempts=3):
+def prepare(snapshot, now, diagnostic=None, *, attempts=3, include_triple=True):
     history, assets, quotes, end = snapshot
     entry = int(now) // 60 * 60 + 60
     if not 15 <= entry - now <= 20:
@@ -145,6 +145,9 @@ def prepare(snapshot, now, diagnostic=None, *, attempts=3):
                         ),
                     )
                 )
+    if attempts == 4 and include_triple:
+        from services.otc_selected_portfolio import triple_candidates
+        rows.extend(triple_candidates(snapshot, now))
     return rows
 
 

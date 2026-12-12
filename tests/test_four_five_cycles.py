@@ -79,7 +79,8 @@ def test_all_secondary_methods_publish_and_settle_four_attempts(tmp_path):
         with patch("services.otc_community_cycles.signals",return_value={k:{"direction":"UP"} for k in METHODS}):
             await engine.plan(({"A":bars},{"A":asset},{"A":10780},None))
         assert 11040 in engine.sampler.targets["A"]
-        publisher=LiveStrategyPublisher(tmp_path,clock=lambda:now[0],paused_methods=PAUSED_METHODS)
+        # Legacy engine coverage; current production policy is tested separately.
+        publisher=LiveStrategyPublisher(tmp_path,clock=lambda:now[0],paused_methods=())
         bot=FakeBot()
         await publisher.publish(bot,1)
         assert len(bot.sent)==4

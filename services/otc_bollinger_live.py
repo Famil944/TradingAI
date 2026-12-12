@@ -231,8 +231,9 @@ class BollingerCycles(MLPreview):
     planning_window = (MIN_LEAD, MAX_LEAD)
     retry_planning_window = True
 
-    def __init__(self, journal, clock=time.time, subscriber_relay=None):
+    def __init__(self, journal, clock=time.time, subscriber_relay=None, *, publish_enabled=True):
         super().__init__(journal, None, clock)
+        self.publish_enabled = publish_enabled
         self.subscriber_relay = subscriber_relay
         self.allowed_timeframes = ACTIVE_TIMEFRAMES
         self.research = CandidateJournal(
@@ -283,6 +284,8 @@ class BollingerCycles(MLPreview):
             await self.live_candidates.plan(snapshot)
         except Exception:
             logger.exception("Live S2-S4 candidate generation unavailable")
+        if not self.publish_enabled:
+            return  # Keep candidate feed and pending settlement; retire standalone S1.
         history, assets, quotes, end = snapshot
         now = self.clock()
         entry = int(now) // 60 * 60 + 60

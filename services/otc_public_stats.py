@@ -12,6 +12,7 @@ from pathlib import Path
 
 OUTCOMES = frozenset(("WIN", "LOSS", "DRAW", "UNKNOWN", "PENDING"))
 METHOD_LABELS = {
+    "triple_agreement": "Тройное согласование S1+S2+S5",
     "bb_reentry": "Боллинджер · возврат",
     "break_retest": "Пробой и ретест",
     "ema_pullback": "Откат EMA9/19",

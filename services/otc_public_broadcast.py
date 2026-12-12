@@ -20,6 +20,7 @@ LOG = logging.getLogger(__name__)
 MSK = ZoneInfo("Europe/Moscow")
 ICONS = {"WIN": "✅", "LOSS": "❌", "DRAW": "➖", "UNKNOWN": "❔", "PENDING": "⏳"}
 STRATEGY_IDS = {
+    "triple_agreement": "Тройное согласование",
     "bollinger_live": "S1",
     "bb_reentry": "S2",
     "break_retest": "S3",

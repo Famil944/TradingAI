@@ -63,16 +63,16 @@ class ResetStoreTests(unittest.TestCase):
              patch.object(community, "snapshots",
                           side_effect=lambda source: rows if source == "main" else []), \
              patch.object(community.time, "time", return_value=moment(14)):
-            before = community.compact_overview("all", "all")
+            before = community.cycle_dashboard(timeframe="all", period="all", scope="archive")
             self.assertIn("S1 · 50.0% · ✅ 1 / ❌ 1", before)
             token = self.store.prepare(now=moment(12))
             self.assertTrue(self.store.confirm(token, now=moment(12)))
             for period in ("today", "7d", "30d", "all"):
-                text = community.compact_overview("all", period)
+                text = community.cycle_dashboard(timeframe="all", period=period, scope="archive")
                 self.assertIn("S1 · 100.0% · ✅ 1 / ❌ 0", text)
                 self.assertIn("Новый отсчёт с", text)
                 self.assertNotIn("50.0%", text)
-            owner = community.overview_text("all")
+            owner = community.cycle_dashboard(period="all", scope="archive")
             self.assertIn("S1 · 100.0% · ✅ 1 / ❌ 0", owner)
             details = community.report_for("main", "all", "B", period="all")
             self.assertIn("WIN 1 · LOSS 0", details)
@@ -86,7 +86,7 @@ class ResetStoreTests(unittest.TestCase):
              patch.object(community.time, "time", return_value=moment(14)):
             token = self.store.prepare(now=moment(14))
             self.assertTrue(self.store.confirm(token, now=moment(14)))
-            text = community.compact_overview("all", "all")
+            text = community.cycle_dashboard(timeframe="all", period="all", scope="archive")
             self.assertIn("S1 · — · ✅ 0 / ❌ 0", text)
             self.assertNotIn("100.0%", text)
 

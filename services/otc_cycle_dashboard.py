@@ -13,7 +13,7 @@ def cycle_summary(rows):
         if row["outcome"] == "WIN" and attempts and attempts[-1] == "WIN":
             if len(attempts) <= 5:
                 stages[len(attempts)] += 1
-    count = max([3]+[max(attempt_limit(r),len(r.get("attempts",[]))) for r in rows])
+    count = max([4 if not rows else 3]+[max(attempt_limit(r),len(r.get("attempts",[]))) for r in rows])
     summary["stages"] = [stages[i] for i in range(1,count+1)]
     summary["unclassified_wins"] = summary["win"] - sum(stages.values())
     return summary
@@ -25,6 +25,10 @@ def cycle_block(title, rows, *, detailed=False):
     count=len(m["stages"])
     lines = [title, f"WR цикла ×{count}: {rate} · завершено {m['known']}",
              f"✅ Победы: {m['win']} · ❌ Поражения: {m['loss']}"]
+    first = Counter(r['attempts'][0] for r in rows if r.get('attempts'))
+    known = first['WIN'] + first['LOSS']
+    first_rate = f"{100*first['WIN']/known:.1f}%" if known else '—'
+    lines.append(f"Первый вход: {first_rate} · ✅ {first['WIN']} / ❌ {first['LOSS']}")
     names=("① Первая", "② Вторая", "③ Третья", "④ Четвёртая", "⑤ Пятая")
     if detailed:
         lines.extend(["", "Победная попытка:"]+[f"{names[i]} — {v}" for i,v in enumerate(m["stages"])])
@@ -42,7 +46,11 @@ def cycle_block(title, rows, *, detailed=False):
 def cycle_compact(title, rows):
     m = cycle_summary(rows)
     rate = f"{m['wr']:.1f}%" if m["known"] else "—"
+    first = Counter(r['attempts'][0] for r in rows if r.get('attempts'))
+    known = first['WIN'] + first['LOSS']
+    first_rate = f"{100*first['WIN']/known:.1f}%" if known else '—'
     return (f"{title} · {rate} · ✅ {m['win']} / ❌ {m['loss']}"
+            f"\nПервый вход: {first_rate} · ✅ {first['WIN']} / ❌ {first['LOSS']}"
             f"\n⏳ {m['pending']} · ➖ {m['draw']} · ❔ {m['unknown']}")
 
 

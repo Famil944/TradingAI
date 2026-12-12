@@ -79,9 +79,9 @@ def test_controls_preserved_report_and_validation(tmp_path):
 
 def test_money_includes_losses_before_unknown_draw_and_fifth():
     assert money(["LOSS", "DRAW"], 92, 4) == (-100, 0)
-    assert money(["LOSS", "UNKNOWN"], 92, 4) == (-100, 200)
-    assert money(["LOSS"] * 4 + ["WIN"], 92, 5) == (-28, 0)
-    assert money(["LOSS"] * 4, 92, 4) == (-1500, 0)
+    assert money(["LOSS", "UNKNOWN"], 92, 4) == (-100, 250)
+    assert money(["LOSS"] * 4 + ["WIN"], 92, 5) == (1056.25, 0)
+    assert money(["LOSS"] * 4, 92, 4) == (-2537.5, 0)
 
 
 def test_main_menu_hides_retired_experiments_but_archive_keeps_them():

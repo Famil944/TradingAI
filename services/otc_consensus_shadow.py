@@ -91,7 +91,7 @@ class ConsensusShadow(QualityShadow):
 
     async def tick(self, session, cycles):
         await super().tick(session, cycles)
-        if self.repeat_diagnostics is not None:
+        if self.repeat_diagnostics is not None and getattr(self, 'collect_enabled', True):
             await self.repeat_diagnostics.collect(self, session, cycles)
 
     def candidate_rows(self,snapshot,now):

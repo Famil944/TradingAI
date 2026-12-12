@@ -1,5 +1,5 @@
 """Subscriber read-only menus and owner-only suggestion moderation."""
-from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE
+from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE, ACTIVE_METHODS, LIVE_VERSION
 import asyncio
 import time
 from html import escape
@@ -24,7 +24,7 @@ from services.otc_public_stats import (
 
 router = Router(name="community")
 MZ = ZoneInfo("Europe/Moscow")
-METHODS = ("bb_reentry", "break_retest", "ema_pullback", "exhaustion")
+METHODS = ("bb_reentry", "break_retest", "ema_pullback", "exhaustion", "triple_agreement")
 SECONDS = {"1": 60, "2": 120, "5": 300, "15": 900, "all": None}
 PERIODS = {
     "today": "Сегодня (МСК)",
@@ -156,11 +156,11 @@ def preferences_menu(store, user_id):
 def preferences_text(store, user_id):
     selected = store.source_preferences(user_id)
     timeframes = store.timeframe_preferences(user_id)
-    count = sum(v for k,v in selected.items() if k not in PAUSED_METHODS)
+    count = sum(selected[k] for k in ACTIVE_METHODS)
     enabled_times = [f"M{seconds // 60}" for seconds, enabled
                      in timeframes.items() if enabled and seconds == 60]
     return (
-        f"🎛 Мои сигналы · стратегий {count}/5\n"
+        f"🎛 Мои сигналы · моделей {count}/2\n"
         "Нажми на стратегию или экспирацию, чтобы включить или отключить.\n"
         f"{PAUSE_NOTICE}\n"
         "Сейчас доступна только экспирация M1 (1 минута).\n"
@@ -170,7 +170,7 @@ def preferences_text(store, user_id):
     )
 
 
-STRATEGIES = (
+LEGACY_STRATEGIES = (
     ("main", "① Стратегия 1"),
     ("bb_reentry", "② Стратегия 2"),
     ("break_retest", "③ Стратегия 3"),
@@ -178,7 +178,9 @@ STRATEGIES = (
     ("exhaustion", "⑤ S5 · Свой метод"),
 )
 
-IDS = {"main": "S1", "bb_reentry": "S2", "break_retest": "S3", "ema_pullback": "S4", "exhaustion": "S5"}
+STRATEGIES = (("triple_agreement", "Тройное согласование"), ("bb_reentry", "S2 · возврат внутрь"))
+
+IDS = {"triple_agreement": "Тройное согласование", "main": "S1", "bb_reentry": "S2", "break_retest": "S3", "ema_pullback": "S4", "exhaustion": "S5"}
 TERMS = (
     "💎 TRADINGAI · ДОСТУП К СИГНАЛАМ\n\n"
     "Бот публикует автоматические прогнозы движения цены. "
@@ -199,7 +201,7 @@ INFO = (
     "🟢 ВВЕРХ — прогноз роста цены\n"
     "🔴 ВНИЗ — прогноз снижения цены\n"
     "M1 — длительность одной попытки: 1 минута.\n\n"
-    "S1–S5 — пять независимых способа анализа, а не уровни сложности.\n\n"
+    "В основе две модели: Тройное согласование S1+S2+S5 и S2. Совпадающие входы объединяются.\n\n"
     "Выбери раздел ниже, чтобы узнать подробности."
 )
 
@@ -224,8 +226,8 @@ GUIDE_TRADE = (
 
 GUIDE_CODES = (
     "🔎 ЧТО ЗНАЧАТ ОБОЗНАЧЕНИЯ\n\n"
-    "S1, S2, S3, S4, S5 — номера пяти отдельных систем анализа. "
-    "Каждая формирует свои прогнозы.\n\n"
+    "Тройное согласование — совпали S1, S2 и S5, встречного сигнала нет. "
+    "S2 — отдельный возврат цены внутрь полос Боллинджера.\n\n"
     "M1 = 1 минута\n"
     "Это длительность ОДНОЙ попытки, не количество сигналов.\n\n"
     "1 / 2 / 3 / 4 — запланированные попытки в одном прогнозе.\n"
@@ -248,7 +250,7 @@ GUIDE_ACCESS = (
     "• Если час истёк или наступило 00:00 МСК, получение новых "
     "сигналов приостанавливается до следующего запуска. "
     "Подписка при этом сохраняется.\n"
-    "• В «Мои сигналы» можно включить или выключить S1–S5 по отдельности.\n"
+    "• В «Мои сигналы» можно включить или выключить две модели по отдельности.\n"
     "• В «Винрейт» доступны результаты за сегодня, 7 и 30 дней.\n\n"
     "⚠️ Прогнозы не гарантируют прибыль. Бинарные опционы сопряжены "
     "с высоким риском. Рассчитывайте возможный убыток до любой сделки."
@@ -284,23 +286,29 @@ def cycle_menu(source="all", period="today", timeframe="all", scope="global", ow
         return f"c:cycles:{s}:{p}:{tf}:{sc}"
     rows = [
         [(("✓ " if source == code else "") + IDS[code], target(s=code))
-         for code, _ in STRATEGIES],
+         for code, _ in (LEGACY_STRATEGIES if scope == "archive" else STRATEGIES)],
         [(("✓ " if period == key else "") + label, target(p=key))
          for key, label in (("today", "Сегодня"), ("7d", "7 дней"),
                             ("30d", "30 дней"), ("all", "Всё время"))],
         [(("✓ " if timeframe == key else "") + label, target(tf=key))
-         for key, label in (("1", "M1"), ("all", "Все сроки"), ("2", "M2 · история"))],
+         for key, label in ((("1", "M1"), ("all", "Все сроки"), ("2", "M2 · история")) if scope == "archive" else (("1", "M1"),))],
     ]
-    if not owner:
+    if not owner and scope != "archive":
         rows.append([(("✓ " if scope == "global" else "") + "Общая", target(sc="global")),
                      (("✓ " if scope == "personal" else "") + "Мои сигналы", target(sc="personal"))])
     if source != "all":
         rows.append([("Все стратегии", target(s="all"))])
         if owner:
             rows.append([("📋 Журнал циклов", f"c:stats:{source}:{timeframe}:B:10:{period}")])
+    rows.append([("📁 Прежняя основа", target(s="all", sc="archive"))] if scope != "archive" else [("📊 Новая основа", target(s="all", sc="global"))])
     rows.append([("🕒 По часам МСК", f"c:hours:{source}:{period}:{timeframe}:{scope}")])
     rows.append([("🔄 Обновить", target()), ("◀ Меню", "c:home")])
     return keyboard(rows)
+
+
+def portfolio_row(row, scope):
+    current = row.get("version") == LIVE_VERSION and row.get("strategy") in ACTIVE_METHODS
+    return not current if scope == "archive" else current
 
 
 def cycle_dashboard(source="all", period="today", timeframe="all", scope="global", user_id=None, owner=False):
@@ -309,17 +317,17 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
     delivered = subscribers().delivered_ids(user_id) if scope == "personal" else None
     title = "📊 Мой винрейт" if scope == "personal" else "📊 Винрейт"
     expiry = "Все экспирации" if timeframe == "all" else "M" + timeframe
-    lines = [title, f"{PERIODS[period]} · {expiry}", "WR полного цикла · новые S1–S5 до 4 попыток; старые по своим правилам", ""]
+    lines = [title, f"{PERIODS[period]} · {expiry}", ("Архив прежней основы · старые правила сохранены" if scope == "archive" else "Новый состав · M1 · 4 попытки всего"), ""]
     unique_rows = []
-    for code, _ in STRATEGIES:
+    for code, _ in (LEGACY_STRATEGIES if scope == "archive" else STRATEGIES):
         if source not in ("all", code):
             continue
         rows = [r for r in snapshots(code)
-                if stats_timestamp(r) >= since
+                if stats_timestamp(r) >= since and portfolio_row(r, scope)
                 and (timeframe == "all" or r["seconds"] == SECONDS[timeframe])
                 and (delivered is None or r["id"] in delivered)]
         unique_rows.extend(rows)
-        label = IDS[code] + (" · " + source_title(code) if owner or code == "exhaustion" else " · Стратегия " + IDS[code][1:])
+        label = (IDS[code] + " · " if scope == "archive" else "") + source_title(code)
         lines.append(cycle_compact(IDS[code], rows) if source == "all"
                      else cycle_block(label, rows, detailed=True))
         if source != "all" and timeframe == "all":
@@ -328,9 +336,9 @@ def cycle_dashboard(source="all", period="today", timeframe="all", scope="global
     if source == "all":
         from services.otc_grouped_cards import unique_entries
         lines.extend([cycle_compact("Уникальные входы", unique_entries(unique_rows)),
-                      "Совпадающие входы S1–S5 учтены один раз. Расхождения результатов — ❔.", ""])
+                      "Совпадающие входы учтены один раз. Расхождения результатов — ❔.", ""])
         lines.extend(["WR = ✅ / (✅ + ❌). ⏳ в работе · ➖ ничья · ❔ нет данных.",
-                      "Нажми S1–S5 для подробностей.",
+                      "Нажми на модель для подробностей.",
                       "Результаты прогнозов, не сделок на счёте."])
     else:
         lines.extend(["① / ② / ③ / ④ — на какой попытке выигран цикл.",
@@ -346,12 +354,12 @@ def hourly_dashboard(source="all", period="7d", timeframe="1", scope="global", u
     from services.otc_hourly_stats import hourly_text
     since = stats_since(period)
     delivered = subscribers().delivered_ids(user_id) if scope == "personal" else None
-    rows = [r for code, _ in STRATEGIES if source in ("all", code)
+    rows = [r for code, _ in (LEGACY_STRATEGIES if scope == "archive" else STRATEGIES) if source in ("all", code)
             for r in snapshots(code)
-            if stats_timestamp(r) >= since
+            if stats_timestamp(r) >= since and portfolio_row(r, scope)
             and (timeframe == "all" or r["seconds"] == SECONDS[timeframe])
             and (delivered is None or r["id"] in delivered)]
-    label = "S1–S5 вместе" if source == "all" else IDS[source]
+    label = ("Прежняя основа" if scope == "archive" else "Новая основа") if source == "all" else IDS[source]
     label += " · " + PERIODS[period] + " · " + ("все сроки" if timeframe == "all" else "M"+timeframe)
     label += " · " + ("мои сигналы" if scope == "personal" else "общая")
     return hourly_text(rows,label) + reset_note()
@@ -415,7 +423,7 @@ def subscriber_home_text(user_id):
         return body
     selected = store.source_preferences(user_id)
     frames = store.timeframe_preferences(user_id)
-    sources_text = ", ".join(IDS[k] for k, enabled in selected.items() if enabled)
+    sources_text = ", ".join(IDS[k] for k, enabled in selected.items() if enabled and k in ACTIVE_METHODS)
     frames_text = ", ".join(f"M{k // 60}" for k, enabled in frames.items() if enabled and k == 60)
     body += f"\n\nСтратегии: {sources_text or 'не выбраны'}\nЭкспирации: {frames_text or 'не выбраны'}"
     if not sources_text or not frames_text:
@@ -575,7 +583,7 @@ async def help_menu(message: types.Message):
         await message.answer(
             "ℹ️ Управление TradingAI\n"
             "/start или /otc — главное меню и управление потоком.\n"
-            "/signal_stats — статистика S1–S5.\n"
+            "/signal_stats — статистика моделей.\n"
             "/otc_stats — виртуальная статистика.\n"
             "/access — пользователи и подписки.\n"
             "/suggestions — предложения подписчиков.\n"
@@ -613,7 +621,7 @@ async def reset_winrate_command(message: types.Message):
         return
     token = await asyncio.to_thread(winrate_reset().prepare)
     await message.answer(
-        "🧹 Начать новый отсчёт статистики S1–S5?\n"
+        "🧹 Начать новый отсчёт статистики моделей?\n"
         "Периоды «Сегодня», «7 дней», «30 дней» и «Всё» будут считать "
         "только прогнозы, отправленные после подтверждения.\n\n"
         "Все старые WIN/LOSS сохранятся в журналах. "
@@ -827,13 +835,15 @@ async def callbacks(query: types.CallbackQuery):
     admin_chat = owner and query.message.chat.id == settings.admin_chat_id
     target = action[1] if len(action) > 1 else ""
     if target in ("cycles", "hours"):
-        if len(action) != 6 or action[2] not in ("all", *IDS) or action[3] not in PERIODS or action[4] not in SECONDS or action[5] not in ("global", "personal"):
+        if len(action) != 6 or action[2] not in ("all", *IDS) or action[3] not in PERIODS or action[4] not in SECONDS or action[5] not in ("global", "personal", "archive"):
             await query.answer("Некорректный фильтр", show_alert=True)
             return
         if not owner and subscribers().status(query.from_user.id)["state"] != "approved":
             await query.answer("Нет активного доступа", show_alert=True)
             return
         await query.answer()
+        if action[2] in PAUSED_METHODS:
+            action[5] = "archive"
         if target == "hours":
             await show_hours(query.message, source=action[2], period=action[3],
                              timeframe=action[4], scope=action[5], owner=owner)
@@ -871,7 +881,7 @@ async def callbacks(query: types.CallbackQuery):
             token = await asyncio.to_thread(winrate_reset().prepare)
             await query.answer()
             await render_menu(query.message,
-                "🧹 Сбросить отображаемый винрейт всех S1–S5?\n"
+                "🧹 Сбросить отображаемый винрейт моделей?\n"
                 "Новый отсчёт начнётся с момента подтверждения. "
                 "Старые исходы останутся в журналах, но не войдут "
                 "в текущие отчёты.",
@@ -894,7 +904,7 @@ async def callbacks(query: types.CallbackQuery):
                 return
             await query.answer("Новый отсчёт начат")
             await render_menu(query.message,
-                "✅ Новый отсчёт винрейта S1–S5 начат.\n"
+                "✅ Новый отсчёт винрейта моделей начат.\n"
                 "До новых завершённых прогнозов WR будет равен «—». "
                 "Прежняя история WIN/LOSS сохранена.",
                 reply_markup=sources(), parse_mode=None,

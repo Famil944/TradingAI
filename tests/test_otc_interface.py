@@ -34,7 +34,7 @@ class InterfaceTests(unittest.IsolatedAsyncioTestCase):
             ]
             self.assertTrue(all(
                 "c:cycles:" + code + ":today:all:global" in buttons
-                for code in ("main", "bb_reentry", "break_retest", "ema_pullback")
+                for code in ("triple_agreement", "bb_reentry")
             ))
             message.answer.assert_not_awaited()
 

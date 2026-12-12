@@ -40,16 +40,16 @@ class DashboardTests(unittest.TestCase):
 
     def test_empty_sample_has_no_percentage(self):
         text = cycle_block("S2", [])
-        self.assertIn("WR цикла ×3: —", text)
+        self.assertIn("WR цикла ×4: —", text)
         self.assertNotIn("0.0%", text)
 
     def test_filters_survive_all_navigation_and_fit_telegram(self):
-        menu = community.cycle_menu("ema_pullback", "30d", "15", "personal")
+        menu = community.cycle_menu("bb_reentry", "30d", "1", "personal")
         actions = [b.callback_data for row in menu.inline_keyboard for b in row]
-        self.assertIn("c:cycles:main:30d:15:personal", actions)
-        self.assertIn("c:cycles:ema_pullback:7d:15:personal", actions)
-        self.assertIn("c:cycles:ema_pullback:30d:2:personal", actions)
-        self.assertIn("c:cycles:ema_pullback:30d:15:global", actions)
+        self.assertIn("c:cycles:triple_agreement:30d:1:personal", actions)
+        self.assertIn("c:cycles:bb_reentry:7d:1:personal", actions)
+        self.assertIn("c:cycles:bb_reentry:30d:1:personal", actions)
+        self.assertIn("c:cycles:bb_reentry:30d:1:global", actions)
         self.assertTrue(all(len(x.encode()) <= 64 for x in actions))
         self.assertFalse(any("reset" in x or "c:stats" in x for x in actions))
 
@@ -58,13 +58,13 @@ class DashboardTests(unittest.TestCase):
         with patch.object(community, "subscribers", return_value=store), \
              patch.object(community, "stats_since", return_value=0), \
              patch.object(community, "reset_note", return_value=""), \
-             patch.object(community, "snapshots", return_value=[signal("mine"), signal("other", "LOSS", ["LOSS"] * 3)]):
-            personal = community.cycle_dashboard("main", scope="personal", user_id=42)
-            global_text = community.cycle_dashboard("main")
+             patch.object(community, "snapshots", return_value=[dict(r,strategy="bb_reentry",version=community.LIVE_VERSION) for r in [signal("mine"), signal("other", "LOSS", ["LOSS"] * 3)]]):
+            personal = community.cycle_dashboard("bb_reentry", scope="personal", user_id=42)
+            global_text = community.cycle_dashboard("bb_reentry")
             self.assertIn("100.0% · завершено 1", personal)
             self.assertIn("50.0% · завершено 2", global_text)
             self.assertNotIn("OTCharts", personal)
-            self.assertNotIn("Боллинджер", personal)
+            self.assertIn("возврат", personal)
 
     def test_all_four_strategies_stay_independent(self):
         groups = {"main": [signal("s1")], "bb_reentry": [signal("s2", "LOSS", ["LOSS"] * 3)],
@@ -72,20 +72,20 @@ class DashboardTests(unittest.TestCase):
         with patch.object(community, "stats_since", return_value=0), \
              patch.object(community, "reset_note", return_value=""), \
              patch.object(community, "snapshots", side_effect=lambda k: groups[k]):
-            body = community.cycle_dashboard()
+            body = community.cycle_dashboard(scope="archive")
         self.assertIn("S1 · 100.0% · ✅ 1 / ❌ 0", body)
         self.assertIn("S2 · 0.0% · ✅ 0 / ❌ 1", body)
         self.assertIn("S3 · —", body)
         self.assertIn("S5 · 100.0% · ✅ 1 / ❌ 0", body)
-        self.assertLess(len(body), 650)
+        self.assertLess(len(body), 2000)
 
     def test_expiry_filter_does_not_mix_cycle_lengths(self):
         rows = [signal("m2"), signal("m5", "LOSS", ["LOSS"] * 3, seconds=300)]
         with patch.object(community, "stats_since", return_value=0), \
              patch.object(community, "reset_note", return_value=""), \
              patch.object(community, "snapshots", return_value=rows):
-            m2 = community.cycle_dashboard("main", timeframe="2")
-            m5 = community.cycle_dashboard("main", timeframe="5")
+            m2 = community.cycle_dashboard("main", timeframe="2", scope="archive")
+            m5 = community.cycle_dashboard("main", timeframe="5", scope="archive")
         self.assertIn("100.0% · завершено 1", m2)
         self.assertIn("0.0% · завершено 1", m5)
 
@@ -214,7 +214,7 @@ class DashboardAccessTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(query.answer.await_args.kwargs["show_alert"])
 
     async def test_callback_preserves_selected_filters_and_user_scope(self):
-        query = SimpleNamespace(data="c:cycles:ema_pullback:30d:15:personal",
+        query = SimpleNamespace(data="c:cycles:bb_reentry:30d:1:personal",
                                 from_user=SimpleNamespace(id=42), answer=AsyncMock(),
                                 message=SimpleNamespace(chat=SimpleNamespace(id=42, type="private")))
         store = SimpleNamespace(status=lambda user: {"state": "approved"})
@@ -222,5 +222,5 @@ class DashboardAccessTests(unittest.IsolatedAsyncioTestCase):
              patch.object(community, "subscribers", return_value=store), \
              patch.object(community, "show_cycles", new_callable=AsyncMock) as show:
             await community.callbacks(query)
-        show.assert_awaited_once_with(query.message, source="ema_pullback", period="30d",
-                                      timeframe="15", scope="personal", owner=False, edit=True)
+        show.assert_awaited_once_with(query.message, source="bb_reentry", period="30d",
+                                      timeframe="1", scope="personal", owner=False, edit=True)

@@ -36,13 +36,14 @@ class HourlyTests(unittest.TestCase):
               row(id='other',seconds=120,sent_at=100,outcome='LOSS'),
               row(id='old',seconds=120,sent_at=1,outcome='LOSS'),
               row(id='m5',seconds=300,sent_at=100,outcome='LOSS')]
+        rows=[dict(r,strategy='bb_reentry',version=community.LIVE_VERSION) for r in rows]
         store=SimpleNamespace(delivered_ids=lambda user: {'mine','old','m5'})
         with patch.object(community,'snapshots',return_value=rows) as snapshots, \
              patch.object(community,'stats_since',return_value=50), \
              patch.object(community,'subscribers',return_value=store), \
              patch.object(community,'reset_note',return_value=''):
-            text=community.hourly_dashboard('main','7d','2','personal',42)
-        snapshots.assert_called_once_with('main')
+            text=community.hourly_dashboard('bb_reentry','7d','2','personal',42)
+        snapshots.assert_called_once_with('bb_reentry')
         self.assertIn('100.0% · 1/0',text)
         self.assertIn('мои сигналы',text)
         self.assertNotIn('other',text)

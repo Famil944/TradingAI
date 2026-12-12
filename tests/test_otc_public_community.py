@@ -63,10 +63,10 @@ class StatisticsPeriodTests(unittest.TestCase):
         ]
         with patch.object(community, "snapshots", side_effect=lambda source: main if source == "main" else []):
             with patch.object(community.time, "time", return_value=now):
-                today = community.compact_overview("all", "today")
-                week = community.compact_overview("all", "7d")
-                month = community.compact_overview("all", "30d")
-                m2 = community.compact_overview("2", "today")
+                today = community.cycle_dashboard(timeframe="all", period="today", scope="archive")
+                week = community.cycle_dashboard(timeframe="all", period="7d", scope="archive")
+                month = community.cycle_dashboard(timeframe="all", period="30d", scope="archive")
+                m2 = community.cycle_dashboard(timeframe="2", period="today", scope="archive")
         self.assertIn("S1 · 100.0% · ✅ 1 / ❌ 0", today)
         self.assertIn("S1 · 50.0% · ✅ 1 / ❌ 1", week)
         self.assertIn("S1 · 33.3% · ✅ 1 / ❌ 2", month)
@@ -91,10 +91,10 @@ class StatisticsPeriodTests(unittest.TestCase):
                            side_effect=lambda s: mapping.get(s, [])),
               patch.object(community, "stats_since", return_value=0),
               patch.object(community, "reset_note", return_value="")):
-            owner = community.cycle_dashboard("main", period="all", owner=True)
-            other_detail = community.cycle_dashboard("bb_reentry", period="all", owner=True)
-            subscribers = community.compact_overview("all", "all")
-            m5 = community.compact_overview("5", "all")
+            owner = community.cycle_dashboard("main", period="all", owner=True, scope="archive")
+            other_detail = community.cycle_dashboard("bb_reentry", period="all", owner=True, scope="archive")
+            subscribers = community.cycle_dashboard(timeframe="all", period="all", scope="archive")
+            m5 = community.cycle_dashboard(timeframe="5", period="all", scope="archive")
         self.assertIn("S1 · Боллинджер", owner)
         self.assertIn("M2 · 50.0% · ✅ 1 / ❌ 1", owner)
         self.assertIn("M5 · 100.0% · ✅ 1 / ❌ 0", owner)
