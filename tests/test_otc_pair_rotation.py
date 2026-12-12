@@ -30,16 +30,16 @@ def candles(now, count=600):
 
 
 class PairSelectionTests(unittest.TestCase):
-    def test_fair_exploration_only_after_twenty_quiet_minutes(self):
+    def test_fair_exploration_after_ten_minutes_preserves_active_and_recent(self):
         now = 1800000000
         offered = [asset("A", 95), asset("B", 94), asset("C", 93)]
         selected = {a.symbol: a for a in offered[:2]}
         ticks = {"A": now, "B": now}
-        since = {"A": now - 1000, "B": now - 1000}
+        since = {"A": now - 599, "B": now - 599}
         self.assertIsNone(choose_pair_swap(
             offered, selected, now, since, ticks, ticks, set(), set(), {},
         ))
-        since["B"] = now - 1300
+        since["B"] = now - 600
         swap = choose_pair_swap(
             offered, selected, now, since, ticks, ticks, set(), set(), {},
         )
@@ -110,13 +110,15 @@ class PairSelectionTests(unittest.TestCase):
             with closing(sqlite3.connect(second)) as db, db:
                 db.execute("CREATE TABLE signals(symbol TEXT,outcome TEXT,sent_at REAL)")
                 db.executemany("INSERT INTO signals VALUES(?,?,?)", [
-                    ("C", "LOSS", now - 200),
+                    ("C", "LOSS", now - 300),
+                    ("E", "WIN", now - 301),
+                    ("F", "PENDING", now - 1000),
                     ("D", "UNKNOWN", now - 4000),
                 ])
             protected, recent = journal_activity(
                 [(first, "predictions"), (second, "signals")], now
             )
-            self.assertEqual(protected, {"A"})
+            self.assertEqual(protected, {"A", "F"})
             self.assertEqual(recent, {"A", "B", "C"})
 
     def test_unreadable_journal_never_authorizes_rotation(self):
