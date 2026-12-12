@@ -31,7 +31,7 @@ from services.otc_public_broadcast import public_text
 from services.otc_validation_report import load
 
 LOG = logging.getLogger(__name__)
-from services.otc_live_policy import LIVE_VERSION
+from services.otc_live_policy import LIVE_VERSION, live_version
 RECOVERY_GRACE = 180
 POLL_INTERVAL = 1.0
 # S1-S5 have independent strategy/timeframe reservations and one live window.
@@ -94,7 +94,7 @@ class LiveStrategyJournal:
         seconds = candidate["experiment"]["cycle_seconds"]
         ident = "strategy:" + hashlib.sha256(
             json.dumps(
-                [LIVE_VERSION, method, seconds, candidate["symbol"],
+                [live_version(method), method, seconds, candidate["symbol"],
                  candidate["entry_at"], candidate["direction"]],
                 separators=(",", ":"), ensure_ascii=False,
             ).encode()
@@ -107,7 +107,7 @@ class LiveStrategyJournal:
                 " VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (ident, method, candidate["symbol"], seconds, now,
                  candidate["entry_at"], candidate["expires_at"],
-                 candidate["direction"], LIVE_VERSION,
+                 candidate["direction"], live_version(method),
                  display_name(candidate["symbol"], candidate.get("name"))),
             )
             db.commit()
@@ -365,6 +365,7 @@ class LiveStrategyPublisher:
         self.subscriber_relay = subscriber_relay
         self.snapshot_provider = None
         self.divergence_observer = None
+        self.s5_divergence_observer = None
         self._diagnostic = {key: 0 for key in (
             "candidates", "timeframe", "stale_or_timing", "reserved_duplicate",
             "claim_error", "overlap", "late", "owner_error", "sent", "relay_error",
@@ -502,11 +503,13 @@ class LiveStrategyPublisher:
                     hashlib.sha256(card_text.encode()).hexdigest()
                 )
                 self._diagnostic["sent"] += 1
-                if self.divergence_observer is not None:
+                for observer in (self.divergence_observer, self.s5_divergence_observer):
+                    if observer is None:
+                        continue
                     try:
-                        self.divergence_observer.observe_published(row, ident, when)
+                        observer.observe_published(row, ident, when)
                     except Exception:
-                        LOG.exception("S2 divergence capture missed; live delivery continues")
+                        LOG.exception("Divergence capture missed; live delivery continues")
                 if self.subscriber_relay is not None:
                     try:
                         await self.subscriber_relay.publish_now(

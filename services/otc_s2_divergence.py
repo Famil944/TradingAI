@@ -117,6 +117,9 @@ class PublishedJournal(EarlyJournal):
 
 
 class S2DivergenceShadow(QualityShadow):
+    method = "bb_reentry"
+    code = "S2"
+    record_version = VERSION
     filename = "s2-divergence-shadow.db"
     label = "S2 RSI divergence paired control"
 
@@ -138,7 +141,7 @@ class S2DivergenceShadow(QualityShadow):
         exp = candidate["experiment"]
         evidence = candidate.get("divergence") or {}
         if (
-            exp.get("method") != "bb_reentry"
+            exp.get("method") != self.method
             or exp.get("cycle_seconds") != 60
             or candidate["expires_at"] - candidate["entry_at"] != 240
             or evidence.get("version") != VERSION
@@ -149,12 +152,12 @@ class S2DivergenceShadow(QualityShadow):
             return
         row = dict(
             candidate,
-            version=VERSION,
+            version=self.record_version,
             cycle_seconds=60,
             observed_at=sent_at,
             source_signal_id=ident,
             arms=dict(base=True, divergence=bool(evidence.get("passed"))),
-            experiment=dict(exp, strategy="S2", shadow_only=True, attempts=4),
+            experiment=dict(exp, strategy=self.code, shadow_only=True, attempts=4),
         )
         self.sampler.register([row], self.clock())
         self.queue.append(row)
@@ -170,24 +173,33 @@ class S2DivergenceShadow(QualityShadow):
         await self.flush()
 
 
-def report(root, now=None):
+class S5DivergenceShadow(S2DivergenceShadow):
+    method = "exhaustion"
+    code = "S5"
+    record_version = "s5-rsi14-pivot2-divergence-v1"
+    filename = "s5-divergence-shadow.db"
+    label = "S5 RSI divergence paired control"
+
+
+def report(root, now=None, *, observer_type=S2DivergenceShadow):
     from services.otc_quality_recovery import load_evidence
     from services.otc_strategies_live import evaluate_cycle, load_live_signals
 
     root = Path(root)
     now = time.time() if now is None else now
-    path = root / "data" / S2DivergenceShadow.filename
+    code = observer_type.code
+    path = root / "data" / observer_type.filename
     if not path.exists():
-        return "🧪 S2 · дивергенция RSI\nТест ещё не запущен."
+        return f"🧪 {code} · дивергенция RSI\nТест ещё не запущен."
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         started = db.execute("SELECT started FROM study_epoch WHERE id=1").fetchone()[0]
-    rows, prices, _ = load_evidence(root, now, S2DivergenceShadow.filename)
-    rows = [r for r in rows if r["version"] == VERSION]
+    rows, prices, _ = load_evidence(root, now, observer_type.filename)
+    rows = [r for r in rows if r["version"] == observer_type.record_version]
     captured = {r["source_signal_id"] for r in rows}
     published = [
         r
         for r in load_live_signals(root / "data/community-live.db", started)
-        if r["strategy"] == "bb_reentry"
+        if r["strategy"] == observer_type.method
         and r["seconds"] == 60
         and r["expires_at"] - r["entry_at"] == 240
         and r["sent_at"] <= now
@@ -197,9 +209,9 @@ def report(root, now=None):
         "%d.%m %H:%M МСК"
     )
     lines = [
-        "🧪 S2 · дивергенция RSI",
+        f"🧪 {code} · дивергенция RSI",
         f"С {stamp} · M1 · 4 попытки всего",
-        f"Отправлено S2: {len(published)} · в тесте: {len(rows)} · пропуски: {missing}",
+        f"Отправлено {code}: {len(published)} · в тесте: {len(rows)} · пропуски: {missing}",
         "Контроль и фильтр используют одни и те же входы и цены.",
     ]
     evaluated = [
@@ -216,8 +228,8 @@ def report(root, now=None):
         for r in rows
     ]
     for arm, title in [
-        ("base", "Все S2 · контроль"),
-        ("divergence", "S2 с дивергенцией"),
+        ("base", f"Все {code} · контроль"),
+        ("divergence", f"{code} с дивергенцией"),
     ]:
         totals, first, stages = Counter(), Counter(), Counter()
         net = partial = 0

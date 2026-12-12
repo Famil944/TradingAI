@@ -207,19 +207,21 @@ async def main(*, session_minutes=None, session_end=None):
     retired = [RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT),
                DMIShadow(ROOT), FiveShadow(ROOT), SqueezeShadow(ROOT), ConsensusShadow(ROOT),
                ConsensusRefinement(ROOT, collect=False), PairSelectionShadow(ROOT),
-               SelectiveShadow(ROOT), FalseBreakShadow(ROOT), OrderBlockShadow(ROOT, collect=False)]
+               SelectiveShadow(ROOT), FalseBreakShadow(ROOT), OrderBlockShadow(ROOT, collect=False), S5Control(ROOT)]
     for observer in retired:
         observer.collect_enabled = False
-    from services.otc_s2_divergence import S2DivergenceShadow
+    from services.otc_s2_divergence import S2DivergenceShadow, S5DivergenceShadow
     divergence = S2DivergenceShadow(ROOT)
-    service.early_observer = ShadowObservers(S5Control(ROOT), divergence, *retired)
+    s5_divergence = S5DivergenceShadow(ROOT)
+    service.early_observer = ShadowObservers(divergence, s5_divergence, *retired)
     rsi_shadow_task = asyncio.create_task(service.early_observer.run(service, cycles))
-    logging.getLogger(__name__).info("Selected portfolio: triple agreement + S2 live M1 x4; S5 control shadow; retired collectors drain pending only")
+    logging.getLogger(__name__).info("Selected portfolio: triple agreement + S2 + S5 live M1 x4; separate S2/S5 RSI divergence controls; retired collectors drain pending only")
     from services.otc_strategies_live import LiveStrategyPublisher
     strategy_engine = LiveStrategyPublisher(
         ROOT, subscriber_relay=subscriber_relay, paused_methods=PAUSED_METHODS
     )
     strategy_engine.divergence_observer = divergence
+    strategy_engine.s5_divergence_observer = s5_divergence
     service.live_strategies = strategy_engine
     strategy_task = asyncio.create_task(
         strategy_engine.run(bot, settings.admin_chat_id, service, cycles)

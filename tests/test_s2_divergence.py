@@ -156,3 +156,60 @@ def test_s5_control_can_persist_a_matching_signal(tmp_path):
     ):
         rows = control.candidate_rows(None, 1000)
     assert len(control.journal.record(rows)) == 1
+
+
+def test_s5_live_and_divergence_are_isolated_from_s2(tmp_path):
+    from services.otc_live_policy import PAUSED_METHODS, S5_LIVE_VERSION
+    from services.otc_s2_divergence import S5DivergenceShadow
+    from services.otc_strategies_live import load_live_signals
+
+    async def run():
+        now = [1001]
+        s2 = S2DivergenceShadow(tmp_path, clock=lambda: now[0])
+        s5 = S5DivergenceShadow(tmp_path, clock=lambda: now[0])
+        row = tagged()
+        row["experiment"]["method"] = "exhaustion"
+        row["version"] = "exhaustion-cycles-v1"
+        source = CandidateJournal(tmp_path / "data/community-cycles.db")
+        source.record([row, tagged()])
+        publisher = LiveStrategyPublisher(
+            tmp_path, clock=lambda: now[0], paused_methods=PAUSED_METHODS
+        )
+        publisher.divergence_observer = s2
+        publisher.s5_divergence_observer = s5
+        bot = SimpleNamespace(
+            send_message=AsyncMock(return_value=SimpleNamespace(message_id=7))
+        )
+        await publisher.publish(bot, 1)
+        await s2.flush()
+        await s5.flush()
+        records = load_live_signals(publisher.journal.path)
+        assert (
+            next(r for r in records if r["strategy"] == "exhaustion")["version"]
+            == S5_LIVE_VERSION
+        )
+        for observer in (s2, s5):
+            rows, _, _ = load_evidence(tmp_path, 1010, observer.filename)
+            assert len(rows) == 1 and rows[0]["experiment"]["method"] == observer.method
+            assert rows[0]["version"] == observer.record_version
+        text = report(tmp_path, now=1010, observer_type=S5DivergenceShadow)
+        assert "Отправлено S5: 1 · в тесте: 1 · пропуски: 0" in text
+        assert "Все S2" not in text
+
+    asyncio.run(run())
+
+
+def test_restored_s5_has_new_statistics_only():
+    from bot import community
+    from services.otc_live_policy import LIVE_VERSION, S5_LIVE_VERSION
+
+    assert community.portfolio_row(
+        {"strategy": "exhaustion", "version": S5_LIVE_VERSION}, "global"
+    )
+    assert not community.portfolio_row(
+        {"strategy": "exhaustion", "version": LIVE_VERSION}, "global"
+    )
+    assert community.portfolio_row(
+        {"strategy": "exhaustion", "version": "independent-cycles-four-attempts-v3"},
+        "archive",
+    )

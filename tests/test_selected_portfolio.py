@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 from services.otc_candidate_research import CandidateJournal
 from services.otc_community_cycles import VERSION
 from services.otc_grouped_cards import GroupedCards, unique_entries
-from services.otc_live_policy import LIVE_VERSION, PAUSED_METHODS
+from services.otc_live_policy import LIVE_VERSION, PAUSED_METHODS, S5_LIVE_VERSION
 from services.otc_selected_portfolio import S5Control, triple_candidates
 from services.otc_strategies_live import LiveStrategyPublisher, load_live_signals
 from services.otc_subscribers import Subscribers
@@ -74,8 +74,12 @@ def test_live_pair_one_card_four_losses_and_restarts(tmp_path):
         await engine.publish(bot, 1)
         assert bot.send_message.await_count == 1
         rows = load_live_signals(engine.journal.path)
-        assert {r["strategy"] for r in rows} == {"triple_agreement", "bb_reentry"}
-        assert {r["version"] for r in rows} == {LIVE_VERSION}
+        assert {r["strategy"] for r in rows} == {
+            "triple_agreement",
+            "bb_reentry",
+            "exhaustion",
+        }
+        assert {r["version"] for r in rows} == {LIVE_VERSION, S5_LIVE_VERSION}
         assert len(unique_entries(rows)) == 1
         await engine.publish(bot, 1)
         assert bot.send_message.await_count == 1
@@ -164,7 +168,7 @@ def test_new_stats_do_not_mix_old_s2_or_shadow(tmp_path):
     buttons = [
         b.callback_data for row in community.cycle_menu().inline_keyboard for b in row
     ]
-    assert not any(":exhaustion:" in b for b in buttons)
+    assert any(":exhaustion:" in b for b in buttons)
     assert any(":triple_agreement:" in b for b in buttons)
 
 

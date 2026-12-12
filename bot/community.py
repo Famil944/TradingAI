@@ -1,5 +1,5 @@
 """Subscriber read-only menus and owner-only suggestion moderation."""
-from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE, ACTIVE_METHODS, LIVE_VERSION
+from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE, ACTIVE_METHODS, LIVE_VERSION, live_version
 import asyncio
 import time
 from html import escape
@@ -160,7 +160,7 @@ def preferences_text(store, user_id):
     enabled_times = [f"M{seconds // 60}" for seconds, enabled
                      in timeframes.items() if enabled and seconds == 60]
     return (
-        f"🎛 Мои сигналы · моделей {count}/2\n"
+        f"🎛 Мои сигналы · моделей {count}/{len(ACTIVE_METHODS)}\n"
         "Нажми на стратегию или экспирацию, чтобы включить или отключить.\n"
         f"{PAUSE_NOTICE}\n"
         "Сейчас доступна только экспирация M1 (1 минута).\n"
@@ -178,7 +178,7 @@ LEGACY_STRATEGIES = (
     ("exhaustion", "⑤ S5 · Свой метод"),
 )
 
-STRATEGIES = (("triple_agreement", "Тройное согласование"), ("bb_reentry", "S2 · возврат внутрь"))
+STRATEGIES = (("triple_agreement", "Тройное согласование"), ("bb_reentry", "S2 · возврат внутрь"), ("exhaustion", "S5 · истощение и отскок"))
 
 IDS = {"triple_agreement": "Тройное согласование", "main": "S1", "bb_reentry": "S2", "break_retest": "S3", "ema_pullback": "S4", "exhaustion": "S5"}
 TERMS = (
@@ -201,7 +201,7 @@ INFO = (
     "🟢 ВВЕРХ — прогноз роста цены\n"
     "🔴 ВНИЗ — прогноз снижения цены\n"
     "M1 — длительность одной попытки: 1 минута.\n\n"
-    "В основе две модели: Тройное согласование S1+S2+S5 и S2. Совпадающие входы объединяются.\n\n"
+    "В основе три модели: Тройное согласование S1+S2+S5, S2 и S5. Совпадающие входы объединяются.\n\n"
     "Выбери раздел ниже, чтобы узнать подробности."
 )
 
@@ -227,7 +227,7 @@ GUIDE_TRADE = (
 GUIDE_CODES = (
     "🔎 ЧТО ЗНАЧАТ ОБОЗНАЧЕНИЯ\n\n"
     "Тройное согласование — совпали S1, S2 и S5, встречного сигнала нет. "
-    "S2 — отдельный возврат цены внутрь полос Боллинджера.\n\n"
+    "S2 — возврат цены внутрь полос Боллинджера. S5 — истощение движения и отскок.\n\n"
     "M1 = 1 минута\n"
     "Это длительность ОДНОЙ попытки, не количество сигналов.\n\n"
     "1 / 2 / 3 / 4 — запланированные попытки в одном прогнозе.\n"
@@ -250,7 +250,7 @@ GUIDE_ACCESS = (
     "• Если час истёк или наступило 00:00 МСК, получение новых "
     "сигналов приостанавливается до следующего запуска. "
     "Подписка при этом сохраняется.\n"
-    "• В «Мои сигналы» можно включить или выключить две модели по отдельности.\n"
+    "• В «Мои сигналы» можно включить или выключить три модели по отдельности.\n"
     "• В «Винрейт» доступны результаты за сегодня, 7 и 30 дней.\n\n"
     "⚠️ Прогнозы не гарантируют прибыль. Бинарные опционы сопряжены "
     "с высоким риском. Рассчитывайте возможный убыток до любой сделки."
@@ -307,7 +307,7 @@ def cycle_menu(source="all", period="today", timeframe="all", scope="global", ow
 
 
 def portfolio_row(row, scope):
-    current = row.get("version") == LIVE_VERSION and row.get("strategy") in ACTIVE_METHODS
+    current = row.get("strategy") in ACTIVE_METHODS and row.get("version") == live_version(row["strategy"])
     return not current if scope == "archive" else current
 
 

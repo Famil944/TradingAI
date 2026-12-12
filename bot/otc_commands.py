@@ -76,7 +76,7 @@ def allowed(chat_id):
 
 def research_rows():
     return [
-        [InlineKeyboardButton(text="🧪 S5 · контроль", callback_data="otc:s5control")],
+        [InlineKeyboardButton(text="🧪 S5 · дивергенция RSI", callback_data="otc:s5divergence")],
         [InlineKeyboardButton(text="🧪 S2 · дивергенция RSI", callback_data="otc:s2divergence")],
     ]
 
@@ -198,7 +198,7 @@ def strategy_status(current):
         preview = getattr(current, "cycle_preview", None)
         text = (
             "🟢" if running and preview and preview.enabled else "🔴"
-        ) + " Тройное согласование + S2"
+        ) + " Тройное согласование + S2 + S5"
         text += "\nM1 · 4 попытки всего · после WIN остановиться"
         recovery = getattr(current, "unknown_recovery", None)
         if recovery is not None:
@@ -626,18 +626,18 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action == "s2divergence":
-        from services.otc_s2_divergence import report
+    if action in ("s2divergence", "s5divergence"):
+        from services.otc_s2_divergence import report, S2DivergenceShadow, S5DivergenceShadow
         await query.answer()
-        text = await asyncio.to_thread(report, ROOT)
+        text = await asyncio.to_thread(report, ROOT, observer_type=S5DivergenceShadow if action == "s5divergence" else S2DivergenceShadow)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔄 Обновить", callback_data="otc:s2divergence")],
+            [InlineKeyboardButton(text="🔄 Обновить", callback_data=f"otc:{action}")],
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
         return
     if action == "s5control":
         from services.otc_selected_portfolio import control_report
         await query.answer()
-        text = await asyncio.to_thread(control_report, ROOT)
+        text = "📁 Архив · сбор остановлен\n\n" + await asyncio.to_thread(control_report, ROOT)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🔄 Обновить", callback_data="otc:s5control")],
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
