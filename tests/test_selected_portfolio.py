@@ -47,6 +47,44 @@ def test_exact_triple_requires_all_three_and_no_opponent():
     assert selected[0]["version"] == LIVE_VERSION
 
 
+def test_moscow_noon_pause_by_entry_keeps_existing_cycles(tmp_path):
+    from datetime import datetime
+
+    async def run():
+        noon = int(datetime.fromisoformat("2026-12-13T12:00:00+03:00").timestamp())
+        now = [noon - 79]
+        source = CandidateJournal(tmp_path / "data/community-cycles.db")
+        relay = SimpleNamespace(publish_now=AsyncMock())
+        engine = LiveStrategyPublisher(tmp_path, clock=lambda: now[0], subscriber_relay=relay)
+        bot = SimpleNamespace(
+            signal_cards=GroupedCards(tmp_path / "data/cards.db"),
+            send_message=AsyncMock(return_value=SimpleNamespace(message_id=7)),
+            edit_message_text=AsyncMock(),
+        )
+        for offset, expected in [(-60, 3), (0, 3), (3540, 3), (3600, 6)]:
+            entry = noon + offset
+            now[0] = entry - 19
+            source.record([
+                candidate(m, entry_at=entry, expires_at=entry+240, observed_at=now[0])
+                for m in ("bb_reentry", "exhaustion", "triple_agreement")
+            ])
+            await engine.publish(bot, 1)
+            assert relay.publish_now.await_count == expected
+            assert bot.send_message.await_count == expected // 3
+            assert len(load_live_signals(engine.journal.path)) == expected
+            if offset == 0:
+                source.samples([
+                    ("AUDCAD_otc", t, t, t, 100-i)
+                    for i, t in enumerate(range(noon-60, noon+181, 60))
+                ])
+                now[0] = noon + 181
+                await engine.settle()
+                assert all(r["attempts"] == ["LOSS"] * 4
+                           for r in load_live_signals(engine.journal.path))
+
+    asyncio.run(run())
+
+
 def test_live_pair_one_card_four_losses_and_restarts(tmp_path):
     async def run():
         now = [1001]

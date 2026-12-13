@@ -1,5 +1,5 @@
 """Subscriber read-only menus and owner-only suggestion moderation."""
-from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE, ACTIVE_METHODS, LIVE_VERSION, live_version
+from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE, ACTIVE_METHODS, LIVE_VERSION, SCHEDULE_NOTICE, live_version
 import asyncio
 import time
 from html import escape
@@ -202,6 +202,7 @@ INFO = (
     "🔴 ВНИЗ — прогноз снижения цены\n"
     "M1 — длительность одной попытки: 1 минута.\n\n"
     "В основе три модели: Тройное согласование S1+S2+S5, S2 и S5. Совпадающие входы объединяются.\n\n"
+    f"{SCHEDULE_NOTICE}\n\n"
     "Выбери раздел ниже, чтобы узнать подробности."
 )
 

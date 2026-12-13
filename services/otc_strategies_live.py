@@ -31,7 +31,7 @@ from services.otc_public_broadcast import public_text
 from services.otc_validation_report import load
 
 LOG = logging.getLogger(__name__)
-from services.otc_live_policy import LIVE_VERSION, live_version
+from services.otc_live_policy import LIVE_VERSION, entry_allowed, live_version
 RECOVERY_GRACE = 180
 POLL_INTERVAL = 1.0
 # S1-S5 have independent strategy/timeframe reservations and one live window.
@@ -369,7 +369,7 @@ class LiveStrategyPublisher:
         self.lab = None
         self.session = None
         self._diagnostic = {key: 0 for key in (
-            "candidates", "timeframe", "stale_or_timing", "reserved_duplicate",
+            "candidates", "timeframe", "stale_or_timing", "reserved_duplicate", "schedule",
             "claim_error", "overlap", "late", "owner_error", "sent", "relay_error",
         )}
         self._diagnostic_at = self.clock()
@@ -397,6 +397,10 @@ class LiveStrategyPublisher:
             -r["experiment"]["cycle_seconds"], -r["payout"], r["symbol"],
         ))
         async def publish_row(row):
+            # Use the first entry, not the earlier Telegram notification time.
+            if not entry_allowed(row["entry_at"]):
+                self._diagnostic["schedule"] += 1
+                return
             now = self.clock()
             if (row["experiment"]["cycle_seconds"] not in allowed_timeframes
                     or row["experiment"]["cycle_seconds"] not in ACTIVE_TIMEFRAMES):

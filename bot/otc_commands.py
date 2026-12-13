@@ -12,6 +12,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from config.settings import ROOT, settings
 from services.otc_cycles import format_cycles, read_stats
 from services.otc_evaluation import compact_stats
+from services.otc_live_policy import SCHEDULE_NOTICE
 from services.otc_market import ACTIVE_TIMEFRAMES as TIMEFRAMES
 from services.otc_signal_report import read_journal
 from services.otc_signal_report import report as signal_quality_report
@@ -201,6 +202,7 @@ def strategy_status(current):
             "🟢" if running and preview and preview.enabled else "🔴"
         ) + " Тройное согласование + S2 + S5"
         text += "\nM1 · 4 попытки всего · после WIN остановиться"
+        text += "\n" + SCHEDULE_NOTICE
         recovery = getattr(current, "unknown_recovery", None)
         if recovery is not None:
             status = (
