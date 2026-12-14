@@ -13,6 +13,7 @@ from services.otc_consensus_shadow import votes_for
 from services.otc_live_policy import MSK, entry_allowed, live_version
 from services.otc_market import EXCLUDED_SYMBOLS, symbol_priority
 from services.otc_pair_rotation import usable_history
+from services.otc_rebound import candles, watch
 from services.otc_strategies_live import (
     evaluate_cycle,
     load_live_signals,
@@ -97,12 +98,16 @@ class Search:
             CREATE TABLE IF NOT EXISTS calls(at REAL, symbol TEXT, kind TEXT);
             CREATE INDEX IF NOT EXISTS calls_at ON calls(at);
             CREATE TABLE IF NOT EXISTS checked(entry_at INTEGER PRIMARY KEY,symbol TEXT);
+            CREATE TABLE IF NOT EXISTS watch_epoch(id INTEGER PRIMARY KEY,started REAL);
+            CREATE TABLE IF NOT EXISTS watchlist(entry_at INTEGER PRIMARY KEY,symbol TEXT,
+                direction TEXT,observed REAL,checked REAL,confirmed INTEGER);
             CREATE TABLE IF NOT EXISTS trials(
             kind TEXT, strategy TEXT, symbol TEXT, entry_at INTEGER,
             direction TEXT, observed REAL, outcome TEXT DEFAULT 'PENDING',
             PRIMARY KEY(kind,strategy,entry_at));
             """)
             db.execute("INSERT OR IGNORE INTO epoch VALUES(1,?)", (clock(),))
+            db.execute("INSERT OR IGNORE INTO watch_epoch VALUES(1,?)", (clock(),))
             self.started = db.execute("SELECT started FROM epoch").fetchone()[0]
             self.seen = dict(
                 db.execute(
@@ -146,10 +151,27 @@ class Search:
                 "early", entry, row["symbol"], {method: row["direction"]}, observed
             )
 
-    def save(self, kind, entry, symbol, signals, now):
+    def followup(self, entry):
+        with closing(sqlite3.connect(self.path, timeout=0.4)) as db:
+            return db.execute(
+                "SELECT symbol,direction FROM watchlist WHERE entry_at=? AND checked IS NULL",
+                (entry,),
+            ).fetchone()
+
+    def save(self, kind, entry, symbol, signals, now, *, prediction=None, follow=False):
         with closing(sqlite3.connect(self.path, timeout=0.4)) as db, db:
             if kind == "outside":
                 db.execute("INSERT OR IGNORE INTO checked VALUES(?,?)", (entry, symbol))
+                if follow:
+                    db.execute(
+                        "UPDATE watchlist SET checked=?,confirmed=? WHERE entry_at=? AND symbol=?",
+                        (now, int("triple_agreement" in signals), entry, symbol),
+                    )
+                elif prediction and entry_allowed(entry + 60):
+                    db.execute(
+                        "INSERT OR IGNORE INTO watchlist(entry_at,symbol,direction,observed) VALUES(?,?,?,?)",
+                        (entry + 60, symbol, prediction, now),
+                    )
             db.executemany(
                 "INSERT OR IGNORE INTO trials(kind,strategy,symbol,entry_at,direction,observed) VALUES(?,?,?,?,?,?)",
                 [(kind, s, symbol, entry, d, now) for s, d in signals.items()],
@@ -171,12 +193,9 @@ class Search:
     def charge(self, now, symbol, kind):
         with closing(sqlite3.connect(self.path, timeout=0.4)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            if (
-                db.execute(
-                    "SELECT count(*) FROM calls WHERE at>?", (now - 3600,)
-                ).fetchone()[0]
-                >= 45
-            ):
+            if db.execute(
+                "SELECT count(*) FROM calls WHERE at>?", (now - 3600,)
+            ).fetchone()[0] >= (40 if kind == "watch" else 45):
                 return False
             db.execute("INSERT INTO calls VALUES(?,?,?)", (now, symbol, kind))
             return True
@@ -213,12 +232,22 @@ class Search:
         if due:
             symbol, kind = due[0], "result"
         else:
-            if not entry_allowed(entry) or now // 60 - self.last // 60 < (
-                1 if self.wake > self.last else 2
-            ):
+            if not entry_allowed(entry):
+                return
+            gap = now // 60 - self.last // 60
+            if gap < 1:
+                return
+            # Only use a spare minute. Regular scans and settlements take priority.
+            follow = gap == 1 and self.wake <= self.last
+            target = await asyncio.to_thread(self.followup, entry) if follow else None
+            if follow and not target:
                 return
             asset = next_symbol(
-                session.provider.catalogue.values(),
+                (
+                    a
+                    for a in session.provider.catalogue.values()
+                    if not target or a.symbol == target[0]
+                ),
                 session.active_symbols,
                 session.provider.closed_symbols,
                 self.seen,
@@ -226,7 +255,7 @@ class Search:
             )
             if not asset:
                 return
-            symbol, kind = asset.symbol, "scan"
+            symbol, kind = asset.symbol, "watch" if follow else "scan"
         plan = await provider.usage()
         now = self.clock()
         if (
@@ -237,15 +266,26 @@ class Search:
             return
         if not await asyncio.to_thread(self.charge, now, symbol, kind):
             return
+        if kind != "result":
+            provider.closed_symbols.discard(symbol)
         if kind == "scan":
             self.last = now
             self.seen[symbol] = now
-            provider.closed_symbols.discard(symbol)
         bars = await provider.candles(symbol, now)
         if due:
             await asyncio.to_thread(self.settle, symbol, bars, self.clock())
             return
         signals = await asyncio.to_thread(opportunities, bars, entry)
+        prediction = None
+        if kind == "watch":
+            if signals is not None:
+                signals = {
+                    k: v
+                    for k, v in signals.items()
+                    if k == "triple_agreement" and v == target[1]
+                }
+        elif signals is not None:
+            prediction = watch(candles(bars, entry - 60), entry - 60)
         observed = self.clock()
         if (
             signals is None
@@ -266,7 +306,14 @@ class Search:
             observed,
         ):
             await asyncio.to_thread(
-                self.save, "outside", entry, symbol, signals, observed
+                self.save,
+                "outside",
+                entry,
+                symbol,
+                signals,
+                observed,
+                prediction=prediction,
+                follow=kind == "watch",
             )
 
     async def run(self, session, provider):

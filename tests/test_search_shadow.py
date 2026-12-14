@@ -135,3 +135,60 @@ def test_budget_and_external_settlement(tmp_path):
         assert not restarted.charge(now[0], "C", "scan")
 
     asyncio.run(run())
+
+
+def test_recheck_only_in_spare_minute_and_only_triple(tmp_path):
+    import sqlite3
+
+    from services.otc_rebound_report import report as lab_report
+
+    async def run():
+        now = [36007]
+        engine = Search(tmp_path, clock=lambda: now[0])
+        api = SimpleNamespace(
+            usage=AsyncMock(
+                return_value=SimpleNamespace(remaining=6000, per="day", resets=86400)
+            ),
+            candles=AsyncMock(return_value=[]),
+            closed_symbols=set(),
+        )
+        session = SimpleNamespace(
+            running=lambda: True,
+            transport="live",
+            last_tick=36006,
+            active_symbols=("A",),
+            provider=SimpleNamespace(catalogue={}, closed_symbols=set()),
+            config=SimpleNamespace(
+                catalogue_refresh_seconds=45, pair_rotation_quota_reserve=100
+            ),
+        )
+        with (
+            patch(
+                "services.otc_search_shadow.opportunities",
+                side_effect=[
+                    {},
+                    {"bb_reentry": "UP", "triple_agreement": "UP", "exhaustion": "UP"},
+                    {},
+                ],
+            ),
+            patch("services.otc_search_shadow.watch", return_value="UP"),
+        ):
+            for t in (36007, 36067, 36127):
+                now[0] = t
+                session.last_tick = t - 1
+                session.provider.catalogue = {
+                    s: Asset(s, True, True, 92, None, s, t - 1) for s in "ABC"
+                }
+                await engine.step(session, api)
+        assert [x.args[0] for x in api.candles.await_args_list] == ["B", "B", "C"]
+        with sqlite3.connect(engine.path) as db:
+            assert db.execute("select strategy,entry_at from trials").fetchall() == [
+                ("triple_agreement", 36120)
+            ]
+        engine.settle(
+            "B", [Candle(t, v, v, v, v) for t, v in [(36120, 1), (36180, 2)]], 36500
+        )
+        assert "✅1 ❌0" in lab_report(tmp_path, 36500)
+        assert not (tmp_path / "data/community-live.db").exists()
+
+    asyncio.run(run())

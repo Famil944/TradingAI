@@ -147,6 +147,14 @@ def prepare(snapshot, now, diagnostic=None, *, attempts=3, include_triple=True):
     if attempts == 4 and include_triple:
         from services.otc_s2_divergence import feature
         for r in rows:
+            if r["experiment"]["method"] == "bb_reentry" and r["experiment"]["cycle_seconds"] == 60:
+                try:
+                    from services.otc_rebound import VERSION as rebound_version, candles, rebound
+                    result = rebound(candles(history[r["symbol"]], entry-60), entry-60)
+                    if result is not None:
+                        r["rebound"] = dict(version=rebound_version, passed=result["rebound"] == r["direction"])
+                except Exception:
+                    LOG.exception("Rebound unavailable; live candidate unchanged")
             if r['experiment']['method'] in ('bb_reentry', 'exhaustion') and r['experiment']['cycle_seconds'] == 60:
                 try:
                     r['divergence'] = feature(history[r['symbol']], entry-60, r['direction'])
