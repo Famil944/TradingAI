@@ -21,6 +21,7 @@ def test_after_win_is_not_delivered_and_counts_only_known_previous_wins(tmp_path
         )
         source.record([candidate("bb_reentry")])
         await pub.publish(bot, 1)
+        assert pub.search.wake == 1001
         source.samples(
             [("AUDCAD_otc", 1020, 1020, 1020, 1), ("AUDCAD_otc", 1080, 1080, 1080, 2)]
         )
@@ -41,6 +42,7 @@ def test_after_win_is_not_delivered_and_counts_only_known_previous_wins(tmp_path
         )
         await pub.publish(bot, 1)
         await pub.publish(bot, 1)
+        assert pub.search.wake == 1081
         bot.send_message.assert_awaited_once()
         assert len(load_live_signals(pub.journal.path)) == 1
         source.samples(
@@ -110,6 +112,16 @@ def test_budget_and_external_settlement(tmp_path):
             ).symbol
             == "C"
         )
+        now[0] = 36067
+        session.last_tick = 36066
+        session.provider.catalogue["C"] = Asset("C", True, True, 92, None, "C", 36065)
+        await restarted.step(session, api)
+        assert api.candles.await_count == 1
+        restarted.wake = 36042
+        await restarted.step(session, api)
+        await restarted.step(session, api)
+        assert api.candles.await_count == 2
+        api.candles.assert_awaited_with("C", 36067)
         now[0] = 36367
         session.last_tick = 36366
         api.candles.return_value = [
@@ -118,7 +130,7 @@ def test_budget_and_external_settlement(tmp_path):
         await restarted.step(session, api)
         assert "S5 · 100.0% · ✅1 ❌0" in report(tmp_path, now[0])
         assert not (tmp_path / "data/community-live.db").exists()
-        for i in range(43):
+        for i in range(42):
             assert restarted.charge(now[0], "C", "scan")
         assert not restarted.charge(now[0], "C", "scan")
 

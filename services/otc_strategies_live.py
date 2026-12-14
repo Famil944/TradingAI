@@ -546,6 +546,10 @@ class LiveStrategyPublisher:
                     hashlib.sha256(card_text.encode()).hexdigest()
                 )
                 self._diagnostic["sent"] += 1
+                # Coalesce simultaneous cards into one scan on the next closed M1.
+                # No additional network calls on the delivery path.
+                if self.search is not None:
+                    self.search.wake = max(self.search.wake, when)
                 for observer in (self.divergence_observer, self.s5_divergence_observer):
                     if observer is None:
                         continue
