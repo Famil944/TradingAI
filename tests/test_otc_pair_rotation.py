@@ -30,16 +30,16 @@ def candles(now, count=600):
 
 
 class PairSelectionTests(unittest.TestCase):
-    def test_fair_exploration_after_ten_minutes_preserves_active_and_recent(self):
+    def test_fair_exploration_after_three_minutes_preserves_active_and_recent(self):
         now = 1800000000
         offered = [asset("A", 95), asset("B", 94), asset("C", 93)]
         selected = {a.symbol: a for a in offered[:2]}
         ticks = {"A": now, "B": now}
-        since = {"A": now - 599, "B": now - 599}
+        since = {"A": now - 179, "B": now - 179}
         self.assertIsNone(choose_pair_swap(
             offered, selected, now, since, ticks, ticks, set(), set(), {},
         ))
-        since["B"] = now - 600
+        since["B"] = now - 180
         swap = choose_pair_swap(
             offered, selected, now, since, ticks, ticks, set(), set(), {},
         )
@@ -110,8 +110,8 @@ class PairSelectionTests(unittest.TestCase):
             with closing(sqlite3.connect(second)) as db, db:
                 db.execute("CREATE TABLE signals(symbol TEXT,outcome TEXT,sent_at REAL)")
                 db.executemany("INSERT INTO signals VALUES(?,?,?)", [
-                    ("C", "LOSS", now - 300),
-                    ("E", "WIN", now - 301),
+                    ("C", "LOSS", now - 180),
+                    ("E", "WIN", now - 181),
                     ("F", "PENDING", now - 1000),
                     ("D", "UNKNOWN", now - 4000),
                 ])
@@ -166,6 +166,29 @@ class PairRotationRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.session._prepare_rotation(self.offered, self.chosen)
         self.assertIsNone(self.session._rotation_pending)
         self.provider.candles.assert_not_awaited()
+
+    async def test_fast_rotation_rechecks_budget_and_times_from_actual_switch(self):
+        self.config.pair_rotation_seconds = 180
+        now = self.now[0]
+        self.session._rotation_selected_at = dict.fromkeys(self.chosen, now - 180)
+        plan = SimpleNamespace(remaining=6500, quota=7000, per="day", resets=now + 72000)
+        self.session.plan = plan
+        self.provider.usage.return_value = SimpleNamespace(
+            remaining=600, quota=7000, per="day", resets=now + 72000,
+        )
+        await self.session._prepare_rotation(self.offered, self.chosen)
+        self.provider.candles.assert_not_awaited()
+        self.assertEqual(self.session._rotation_next_at, now + 120)
+        self.now[0] += 120
+        self.provider.usage.return_value = plan
+        self.provider.candles.return_value = candles(self.now[0])
+        self.session._quotes = dict.fromkeys(self.chosen, self.now[0])
+        await self.session._prepare_rotation(self.offered, self.chosen)
+        self.now[0] += 5
+        history = {s: candles(self.now[0]) for s in self.chosen}
+        replacement = await self.session._commit_rotation(self.chosen, history)
+        self.assertEqual(set(replacement), {"A", "C"})
+        self.assertEqual(self.session._rotation_next_at, self.now[0] + 180)
 
     async def test_prepares_only_one_canonical_history_candidate(self):
         await self.session._prepare_rotation(self.offered, self.chosen)

@@ -17,7 +17,8 @@ def test_spare_quota_drains_queued_repair_without_another_gap():
         session = OTCSession(provider=provider, config=SimpleNamespace(), clock=lambda: now[0])
         session._repair_history = AsyncMock()
         await session._read_usage()
-        assert session._repair_capacity(now[0]) == 80
+        assert session._repair_capacity(now[0]) == 110
+        assert session._rotation_interval(now[0]) == 180
         history = {s: [] for s in "ABCDEF"}
         tasks = {}
         for symbol in history:
@@ -47,6 +48,7 @@ def test_low_budget_disables_boost_and_reserve_blocks_fetch():
         session = OTCSession(provider=provider, config=SimpleNamespace(), clock=lambda: 1200)
         await session._repair_history("A", {"A": []})
         assert session._repair_capacity(1200) == 50
+        assert session._rotation_interval(1200) == 300
         provider.candles.assert_not_awaited()
 
     asyncio.run(run())

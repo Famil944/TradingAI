@@ -40,6 +40,7 @@ from services.otc_market import (
     settle,
 )
 from services.otc_pair_rotation import (
+    MIN_TENURE,
     choose_pair_swap,
     journal_activity,
     usable_history,
@@ -722,9 +723,7 @@ class OTCSession:
         chosen = assets[:cap]
         now = self.clock()
         self._rotation_selected_at = {a.symbol: now for a in chosen}
-        self._rotation_next_at = now + max(
-            300, getattr(self.config, "pair_rotation_seconds", 600)
-        )
+        self._rotation_next_at = now + self._rotation_interval(now)
         self.active_symbols = tuple(a.symbol for a in chosen)
         logger.info("OTC selected: %d of %d instruments", len(chosen), len(assets))
         # One catalogue, one stream, history per instrument; leave a reserve.
@@ -850,6 +849,10 @@ class OTCSession:
             self._last_events[key] = now
             await db_call(self.db.event, reason, symbol, now)
 
+    def _rotation_interval(self, now):
+        requested = max(MIN_TENURE, getattr(self.config, "pair_rotation_seconds", MIN_TENURE))
+        return requested if self._repair_capacity(now) > 50 else max(300, requested)
+
     def _repair_capacity(self, now):
         """Only spend extra when the quota covers the remaining day's workload."""
         plan = self.plan
@@ -859,9 +862,9 @@ class OTCSession:
             return 50
         interval = max(15, getattr(self.config, "catalogue_refresh_seconds", 45))
         reserve = max(500, getattr(self.config, "pair_rotation_quota_reserve", 100))
-        # Catalogue, 80 repairs, up to 12 rotations and headroom for reconnects.
-        hourly = 3600 / interval + 80 + 12 + 30
-        return 80 if plan.remaining > reserve + hourly * (reset - now) / 3600 else 50
+        # A stream switch can leave all five instruments with a partial candle.
+        hourly = 3600 / interval + 110 + 3600 / MIN_TENURE + 30
+        return 110 if plan.remaining > reserve + hourly * (reset - now) / 3600 else 50
 
     async def _repair_history(self, symbol, history):
         """Backfill fully closed provider bars after an incomplete live minute."""
@@ -919,7 +922,7 @@ class OTCSession:
             self._repair_waiting.add(symbol)
         self._repair_retry_at = now + 5
         capacity = self._repair_capacity(now)
-        refill = 48 if capacity == 80 else 80
+        refill = 3600 / (capacity - 5)
         if now - self._repair_window >= 3600:
             self._repair_window = now
             self._repair_count = 0
@@ -975,8 +978,6 @@ class OTCSession:
             or len(catalogue) <= len(chosen)
         ):
             return
-        interval = max(300, getattr(self.config, "pair_rotation_seconds", 600))
-        self._rotation_next_at = now + interval
         activity = await self._rotation_activity(now)
         if activity is None:
             return
@@ -989,10 +990,17 @@ class OTCSession:
         if swap is None:
             return
         victim, asset, reason = swap
+        self._rotation_next_at = now + self._rotation_interval(now)
         try:
             # Usage inspection is documented as free. Never spend the last
             # portion of the daily request allowance on exploring other pairs.
             quota = await self._read_usage()
+            interval = self._rotation_interval(self.clock())
+            eligible_at = max(self._rotation_selected_at.values()) + interval
+            if now < eligible_at:
+                self._rotation_next_at = eligible_at
+                return
+            self._rotation_next_at = now + interval
             if quota.remaining <= max(
                 100, getattr(self.config, "pair_rotation_quota_reserve", 100)
             ):
@@ -1036,6 +1044,7 @@ class OTCSession:
         history[asset.symbol] = list(candles)
         self._rotation_selected_at.pop(victim, None)
         self._rotation_selected_at[asset.symbol] = now
+        self._rotation_next_at = now + self._rotation_interval(now)
         self._rotation_last_removed[victim] = now
         self._rotation_last_candle.pop(victim, None)
         self._rotation_pending = None

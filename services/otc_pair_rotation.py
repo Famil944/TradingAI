@@ -14,10 +14,9 @@ from pathlib import Path
 from services.otc_market import symbol_priority
 
 MIN_TENURE = 180
-FAIR_TENURE = 600
 NO_TICK_SECONDS = 120
 NO_CANDLE_SECONDS = 300
-RECENT_SIGNAL_SECONDS = 300
+RECENT_SIGNAL_SECONDS = 180
 RETURN_COOLDOWN = 1800
 MAX_PAYOUT_DROP = 2
 MIN_CANDLES = 600
@@ -96,7 +95,7 @@ def choose_pair_swap(
 
     # User-selected preferences apply only after health/protection checks.
     for symbol in available:
-        if now - selected_at.get(symbol, now) < 600:
+        if now - selected_at.get(symbol, now) < MIN_TENURE or symbol in recent:
             continue
         preferred = next((a for a in alternatives
                           if symbol_priority(a.symbol) < symbol_priority(symbol)), None)
@@ -106,7 +105,7 @@ def choose_pair_swap(
     # Prefer a meaningfully better offered payout, with a dwell period so
     # minor catalogue fluctuations cannot cause reconnect storms.
     for symbol in sorted(available, key=lambda s: (_payout(allowed[s]), s)):
-        if now - selected_at.get(symbol, now) < 600:
+        if now - selected_at.get(symbol, now) < MIN_TENURE or symbol in recent:
             continue
         better = next(
             (a for a in alternatives if symbol_priority(a.symbol) <= symbol_priority(symbol)
@@ -123,7 +122,7 @@ def choose_pair_swap(
         key=lambda s: (_payout(allowed[s]), selected_at.get(s, now), s),
     ):
         if (
-            now - selected_at.get(symbol, now) < FAIR_TENURE
+            now - selected_at.get(symbol, now) < MIN_TENURE
             or symbol in recent
         ):
             continue
