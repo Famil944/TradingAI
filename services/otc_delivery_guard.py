@@ -1,12 +1,12 @@
 """Atomic cross-source entry claims; ambiguous send failures retain the claim."""
 
-from services.otc_market import EXCLUDED_SYMBOLS
-
 import math
 import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
+
+from services.otc_market import EXCLUDED_SYMBOLS
 
 
 def check_data(selected, snapshot, now):

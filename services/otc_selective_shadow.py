@@ -3,8 +3,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from services.otc_consensus_shadow import ConsensusShadow, candidates
 from services.otc_consensus_refinement import money
+from services.otc_consensus_shadow import ConsensusShadow, candidates
 from services.otc_quality_recovery import load_evidence
 from services.otc_strategies_live import evaluate_cycle
 from services.otc_validation_report import load

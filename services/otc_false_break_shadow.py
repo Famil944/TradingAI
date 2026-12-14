@@ -13,8 +13,8 @@ from zoneinfo import ZoneInfo
 
 from services.otc_delivery_guard import check_data
 from services.otc_market import symbol_priority
-from services.otc_quality_shadow import QualityShadow
 from services.otc_quality_recovery import load_evidence
+from services.otc_quality_shadow import QualityShadow
 from services.otc_strategies_live import evaluate_cycle
 
 VERSION = "false-break-range20-m1-four-v1"

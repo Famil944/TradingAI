@@ -1,7 +1,5 @@
 """Shadow-only variants: M2/M5/M15 cycles and two separate M1 methods."""
 
-from services.otc_market import ACTIVE_TIMEFRAMES
-
 import asyncio
 import logging
 import time
@@ -11,6 +9,7 @@ from statistics import mean, pstdev
 from services.otc_candidate_research import CandidateJournal, TickSampler
 from services.otc_community_patterns import forecasts
 from services.otc_delivery_guard import check_data
+from services.otc_market import ACTIVE_TIMEFRAMES
 from services.otc_ml.preview import aligned_entry
 from services.otc_strategy import aggregate
 from services.otc_validation_report import load, resolve

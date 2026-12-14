@@ -9,18 +9,26 @@ import json
 import logging
 import sqlite3
 import time
-from collections import Counter, defaultdict
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
-from services.otc_candidate_research import CandidateJournal, TickSampler, finite_payload
+from services.otc_candidate_research import (
+    CandidateJournal,
+    TickSampler,
+    finite_payload,
+)
 from services.otc_community_cycles import signals as community_signals
 from services.otc_delivery_guard import check_data
-from services.otc_hourly_shadow import (
-    H1_SECONDS, H1_VERSION, H1_WINDOW, hourly_candidate,
-    hourly_entry, hourly_outcome,
-)
 from services.otc_groq import fresh
+from services.otc_hourly_shadow import (
+    H1_SECONDS,
+    H1_VERSION,
+    H1_WINDOW,
+    hourly_candidate,
+    hourly_entry,
+    hourly_outcome,
+)
 from services.otc_ml.preview import aligned_entry
 from services.otc_shadow_variants import pattern_directions
 from services.otc_strategies_live import evaluate_cycle
@@ -370,31 +378,31 @@ def comparison(root, since=0, now=None):
         for seconds in PERIODS:
             e = {k: v for k, v in early.items()
                  if k[0] == strategy and k[2] == seconds}
-            l = {k: v for k, v in live.items()
+            live_group = {k: v for k, v in live.items()
                  if k[0] == strategy and k[2] == seconds}
-            shared = e.keys() & l.keys()
-            agree = sum(e[k][0] == l[k][0] for k in shared)
+            shared = e.keys() & live_group.keys()
+            agree = sum(e[k][0] == live_group[k][0] for k in shared)
             e_counts = Counter(v[1] for v in e.values())
-            l_counts = Counter(v[1] for v in l.values())
+            l_counts = Counter(v[1] for v in live_group.values())
             both_known = [k for k in shared
                           if e[k][1] in ("WIN", "LOSS") and
-                          l[k][1] in ("WIN", "LOSS")]
+                          live_group[k][1] in ("WIN", "LOSS")]
             groups.append(dict(
                 strategy=strategy, seconds=seconds,
-                early=len(e), live=len(l), matched=len(shared),
+                early=len(e), live=len(live_group), matched=len(shared),
                 early_lead_seconds=(
                     round(sum(k[3] - v[2] for k, v in e.items()) / len(e), 1)
                     if e else None
                 ),
                 live_lead_seconds=(
-                    round(sum(k[3] - v[2] for k, v in l.items()) / len(l), 1)
-                    if l else None
+                    round(sum(k[3] - v[2] for k, v in live_group.items()) / len(live_group), 1)
+                    if live_group else None
                 ),
                 directions_agree=agree,
                 early_outcomes=dict(e_counts), live_outcomes=dict(l_counts),
                 paired_known=len(both_known),
                 early_paired_win=sum(e[k][1] == "WIN" for k in both_known),
-                live_paired_win=sum(l[k][1] == "WIN" for k in both_known),
+                live_paired_win=sum(live_group[k][1] == "WIN" for k in both_known),
             ))
     return groups
 
@@ -543,7 +551,7 @@ def format_report(groups):
         "",
     ]
     for g in groups:
-        e, l = g["early_outcomes"], g["live_outcomes"]
+        e, live_group = g["early_outcomes"], g["live_outcomes"]
         def rate(c):
             wins, losses = c.get("WIN", 0), c.get("LOSS", 0)
             return f"{100*wins/(wins+losses):.1f}%" if wins+losses else "—"
@@ -556,7 +564,7 @@ def format_report(groups):
             f"{g['strategy']} M{g['seconds']//60}: "
             f"ранних {g['early']} (WR {rate(e)}, "
             f"средний запас {g['early_lead_seconds'] if g['early_lead_seconds'] is not None else '—'}с), "
-            f"основных {g['live']} (WR {rate(l)}, "
+            f"основных {g['live']} (WR {rate(live_group)}, "
             f"запас {g['live_lead_seconds'] if g['live_lead_seconds'] is not None else '—'}с); "
             f"совпадений по паре/времени {g['matched']}, "
             f"одно направление {g['directions_agree']}; "

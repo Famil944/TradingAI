@@ -27,7 +27,18 @@ from services.otc_data import (
     RetryableFeedError,
     StreamSlotBusy,
 )
-from services.otc_market import ACTIVE_TIMEFRAMES, TIMEFRAMES, MinuteBuilder, Tick, eligible, settle
+from services.otc_history_repair import (
+    contiguous_tail_minutes,
+    reconcile_closed_history,
+)
+from services.otc_market import (
+    ACTIVE_TIMEFRAMES,
+    TIMEFRAMES,
+    MinuteBuilder,
+    Tick,
+    eligible,
+    settle,
+)
 from services.otc_pair_rotation import (
     choose_pair_swap,
     journal_activity,
@@ -35,7 +46,6 @@ from services.otc_pair_rotation import (
 )
 from services.otc_strategy import candidate, normalize_candles
 from services.otc_stream import reconnect_delay
-from services.otc_history_repair import reconcile_closed_history, contiguous_tail_minutes
 
 logger = logging.getLogger(__name__)
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -90,6 +100,7 @@ class OTCSession:
         self._quotes = {}
         self.closed_history = {}
         self.plan = None
+        self.usage_snapshot = None
         self.transport = "live"
         self.poll_requests_used = 0
         self.last_signal_at = None
@@ -103,6 +114,7 @@ class OTCSession:
         self._repair_refill_at = self.clock()
         self._repair_waiting = set()
         self._repair_registry = None
+        self._repair_retry_at = 0
         self._rotation_selected_at = {}
         self._rotation_last_removed = {}
         self._rotation_last_candle = {}
@@ -512,6 +524,11 @@ class OTCSession:
             return
         while True:
             await asyncio.sleep(interval)
+            if self.transport == "live" and self.usage_snapshot and self.clock() - self.usage_snapshot[0] >= 300:
+                try:
+                    await self._read_usage()
+                except (AccessUnavailable, RetryableFeedError, TimeoutError, ConnectionError):
+                    logger.info("OTCharts usage snapshot deferred")
             await self._health_report(bot)
 
     async def _expiry_watchdog(self):
@@ -581,11 +598,30 @@ class OTCSession:
             finally:
                 await self.provider.close()
 
+    async def _read_usage(self):
+        plan = await self.provider.usage()
+        self.plan = plan
+        self.usage_snapshot = (self.clock(), plan)
+        return plan
+
+    def usage_text(self):
+        if not self.usage_snapshot:
+            return ""
+        checked_at, plan = self.usage_snapshot
+        if plan.per != "day" or not plan.quota:
+            return ""
+        if plan.resets <= self.clock():
+            return "OTCharts · ожидается обновление лимита"
+        checked = datetime.fromtimestamp(checked_at, MOSCOW).strftime("%H:%M")
+        reset = datetime.fromtimestamp(plan.resets, MOSCOW).strftime("%H:%M")
+        return (f"OTCharts · на {checked} МСК использовано {plan.quota-plan.remaining}/{plan.quota}"
+                f"\nОсталось {plan.remaining} · сброс в {reset} МСК")
+
     async def _usage_with_retry(self):
         # Usage checks are free under the verified contract; retries spend no data quota.
         for attempt in range(3):
             try:
-                return await self.provider.usage()
+                return await self._read_usage()
             except (RetryableFeedError, TimeoutError, ConnectionError) as exc:
                 if attempt == 2:
                     raise RetryableFeedError() from None
@@ -814,18 +850,32 @@ class OTCSession:
             self._last_events[key] = now
             await db_call(self.db.event, reason, symbol, now)
 
+    def _repair_capacity(self, now):
+        """Only spend extra when the quota covers the remaining day's workload."""
+        plan = self.plan
+        reset = getattr(plan, "resets", 0)
+        if (getattr(plan, "per", None) != "day" or not 0 < reset - now <= 86400
+                or getattr(plan, "quota", 0) < 5000):
+            return 50
+        interval = max(15, getattr(self.config, "catalogue_refresh_seconds", 45))
+        reserve = max(500, getattr(self.config, "pair_rotation_quota_reserve", 100))
+        # Catalogue, 80 repairs, up to 12 rotations and headroom for reconnects.
+        hourly = 3600 / interval + 80 + 12 + 30
+        return 80 if plan.remaining > reserve + hourly * (reset - now) / 3600 else 50
+
     async def _repair_history(self, symbol, history):
         """Backfill fully closed provider bars after an incomplete live minute."""
         try:
             plan = await self._usage_with_retry()
             self.plan = plan
             reserve = max(100, getattr(self.config, "pair_rotation_quota_reserve", 100))
-            if plan.remaining <= reserve:
+            if plan.remaining <= reserve + len(self._repair_registry or {}):
                 await self._event("history_repair_quota", symbol)
                 return
             fresh = await self.provider.candles(symbol, self.clock())
             fresh = normalize_candles([vars(b) for b in fresh], int(self.clock()))
             if not fresh:
+                self._repair_waiting.add(symbol)
                 await self._event("history_repair_empty", symbol)
                 return
             # A partial provider response must never discard already observed
@@ -834,8 +884,12 @@ class OTCSession:
             combined = reconcile_closed_history(
                 history.get(symbol, []), fresh, self.clock()
             )
+            if symbol not in history:
+                return
             history[symbol] = combined
             consecutive = contiguous_tail_minutes(combined)
+            if consecutive < 60 or self.clock() - combined[-1].time - 60 > 65:
+                self._repair_waiting.add(symbol)
             logger.info(
                 "OTC history reconciliation: %s, %d closed bars, "
                 "continuous tail %d min (M15 requires at least 900)",
@@ -844,7 +898,10 @@ class OTCSession:
             await self._event("history_repaired", symbol)
         except asyncio.CancelledError:
             raise
+        except AccessUnavailable:
+            await self._event("history_repair_denied", symbol)
         except Exception as exc:
+            self._repair_waiting.add(symbol)
             logger.warning(
                 "OTC history repair failed: %s (%s)", symbol, type(exc).__name__
             )
@@ -858,16 +915,18 @@ class OTCSession:
             self._repair_registry = tasks
             self._repair_waiting.clear()
         self._repair_waiting.intersection_update(history)
-        self._repair_waiting.add(symbol)
-        # Five initial repairs, then one token every 80 seconds: at most 50/hour.
-        # Pace scarce requests across the hour instead of exhausting them early.
+        if symbol is not None:
+            self._repair_waiting.add(symbol)
+        self._repair_retry_at = now + 5
+        capacity = self._repair_capacity(now)
+        refill = 48 if capacity == 80 else 80
         if now - self._repair_window >= 3600:
             self._repair_window = now
             self._repair_count = 0
-        self._repair_tokens = min(5.0, self._repair_tokens + max(0, now-self._repair_refill_at)/80)
+        self._repair_tokens = min(5.0, self._repair_tokens + max(0, now-self._repair_refill_at)/refill)
         self._repair_refill_at = now
         for target in sorted(self._repair_waiting, key=lambda s: (self._repair_last.get(s,float("-inf")),s)):
-            if self._repair_count >= 50 or self._repair_tokens < 1:
+            if self._repair_count >= capacity or self._repair_tokens < 1:
                 break
             if now-self._repair_last.get(target,float("-inf")) < 60:
                 continue
@@ -933,7 +992,7 @@ class OTCSession:
         try:
             # Usage inspection is documented as free. Never spend the last
             # portion of the daily request allowance on exploring other pairs.
-            quota = await self.provider.usage()
+            quota = await self._read_usage()
             if quota.remaining <= max(
                 100, getattr(self.config, "pair_rotation_quota_reserve", 100)
             ):
@@ -990,7 +1049,8 @@ class OTCSession:
         # The SSE stream runs independently; catalogue retries must never block
         # consumption of live ticks, nor relax the original 60s metadata TTL.
         interval = float(getattr(self.config, "catalogue_refresh_seconds", 45))
-        next_delay = interval
+        # A rotation restarts this task partway through the catalogue TTL.
+        next_delay = max(0.0, interval - (self.catalogue_age() or 0))
         failures = 0
         while True:
             await asyncio.sleep(next_delay)
@@ -1105,6 +1165,8 @@ class OTCSession:
                             # backward after a newer valid tick for A.
                             self.last_tick = max(self.last_tick or tick.time, tick.time)
                             self._quotes[tick.symbol] = tick.time
+                            if self._repair_waiting and now >= self._repair_retry_at:
+                                self._queue_history_repair(None, history, repair_tasks)
                             self._record_tick_diagnostic(tick.symbol, now, accepted=True)
                             send_quotes = self._quotes
                             if hasattr(self, "data_readiness"):
@@ -1163,8 +1225,14 @@ class OTCSession:
                                         )
                                 replacement = await self._commit_rotation(chosen, history)
                                 if replacement is not None:
+                                    # Keep current eligibility and payout timestamps for
+                                    # retained symbols. Never revive a removed listing.
+                                    active = {
+                                        s: active[s] if s in chosen else a
+                                        for s, a in replacement.items()
+                                        if s not in chosen or s in active
+                                    }
                                     chosen = replacement
-                                    active = dict(chosen)
                                     builder.clear()
                                     self._clear_quotes()
                                     self.last_tick = None

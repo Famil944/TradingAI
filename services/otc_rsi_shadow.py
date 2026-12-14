@@ -1,6 +1,4 @@
 """RSI(2)/SMA200 on closed M1 candles, prospective shadow only."""
-from services.otc_market import symbol_priority, EXCLUDED_SYMBOLS
-
 import asyncio
 import logging
 import math
@@ -13,9 +11,10 @@ from services.otc_candidate_research import TickSampler
 from services.otc_delivery_guard import check_data
 from services.otc_early_lead import EarlyJournal, EarlyLeadObserver
 from services.otc_groq import fresh
+from services.otc_market import EXCLUDED_SYMBOLS, symbol_priority
 from services.otc_ml.preview import aligned_entry
-from services.otc_strategy import rsi
 from services.otc_strategies_live import evaluate_cycle
+from services.otc_strategy import rsi
 from services.otc_validation_report import load
 
 VERSION = "rsi2-sma200-m1-v1"

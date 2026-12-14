@@ -8,10 +8,12 @@ This is an adaptation, not claimed bit-identical to a vendor's TTM implementatio
 """
 import math
 from statistics import mean, pstdev
-from services.otc_quality_shadow import QualityShadow, report as paired_report
-from services.otc_m1_cycles_shadow import candidates as original_candidates
+
 from services.otc_delivery_guard import check_data
+from services.otc_m1_cycles_shadow import candidates as original_candidates
 from services.otc_market import symbol_priority
+from services.otc_quality_shadow import QualityShadow
+from services.otc_quality_shadow import report as paired_report
 
 VERSION="squeeze-chop-m1-4v5-v1"
 STRATEGIES=("S1","S2","S3","S4","S5","SQ")

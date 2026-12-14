@@ -1,7 +1,7 @@
 """Presentation of full three-attempt cycles, never broker trade executions."""
 from collections import Counter
-from services.otc_attempts import attempt_limit
 
+from services.otc_attempts import attempt_limit
 from services.otc_public_stats import _attempts, metrics
 
 

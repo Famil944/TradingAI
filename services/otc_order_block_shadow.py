@@ -3,18 +3,18 @@ No actual order-book or institutional-flow evidence is inferred.
 """
 import math
 import sqlite3
-from contextlib import closing
-from statistics import median
 import time
 from collections import Counter
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 from zoneinfo import ZoneInfo
 
 from services.otc_delivery_guard import check_data
 from services.otc_market import symbol_priority
-from services.otc_quality_shadow import QualityShadow
 from services.otc_quality_recovery import load_evidence
+from services.otc_quality_shadow import QualityShadow
 from services.otc_strategies_live import evaluate_cycle
 
 VERSION = "order-block-first-retest-m1-four-v1"

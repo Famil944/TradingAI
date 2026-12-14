@@ -35,6 +35,7 @@ class CandidateJournal:
                     symbol TEXT,target REAL,tick_at REAL,received_at REAL,price REAL,
                     PRIMARY KEY(symbol,target));
                 CREATE INDEX IF NOT EXISTS candidate_time ON candidates(entry_at);
+                CREATE INDEX IF NOT EXISTS candidate_observed ON candidates(observed_at);
             """)
 
     def record(self, records):

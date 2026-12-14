@@ -1,6 +1,9 @@
 """Frozen DMI hypotheses on future signals; isolated journal and no delivery."""
 import math
-from services.otc_quality_shadow import QualityShadow, candidates as paired_candidates, report as paired_report
+
+from services.otc_quality_shadow import QualityShadow
+from services.otc_quality_shadow import candidates as paired_candidates
+from services.otc_quality_shadow import report as paired_report
 
 # Wilder ADX/DMI definitions and conventional 25 threshold:
 # https://www.tradingview.com/support/solutions/43000502250-directional-movement-dmi/

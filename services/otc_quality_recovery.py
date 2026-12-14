@@ -27,7 +27,7 @@ def load_evidence(root, now, filename="quality-shadow.db"):
 
 
 def recover_history(root, now=None):
-    from services.otc_quality_shadow import evaluate, VERSION, STRATEGIES
+    from services.otc_quality_shadow import STRATEGIES, VERSION, evaluate
     now=time.time() if now is None else now
     root=Path(root)
     path=root/"data"/"quality-shadow.db"

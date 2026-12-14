@@ -9,7 +9,6 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-
 CONFIRM_SECONDS = 300
 
 

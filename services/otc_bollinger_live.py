@@ -1,10 +1,4 @@
 """Read-only three-attempt Bollinger plans. No orders or stake escalation."""
-from services.otc_grouped_cards import send_card, update_card, late_card
-
-from services.otc_attempts import attempt_limit, LIVE_ATTEMPTS
-from services.otc_edit_retry import EditRetry, edit_unavailable
-from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES, EXCLUDED_SYMBOLS
-
 import asyncio
 import json
 import logging
@@ -15,10 +9,14 @@ from contextlib import closing
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from services.otc_attempts import LIVE_ATTEMPTS, attempt_limit
 from services.otc_candidate_research import CandidateJournal, TickSampler
 from services.otc_delivery_guard import check_data, claim, completed
-from services.otc_delivery_timing import MIN_LEAD, MAX_LEAD, in_window, send_timeout
+from services.otc_delivery_timing import MAX_LEAD, MIN_LEAD, in_window, send_timeout
+from services.otc_edit_retry import EditRetry, edit_unavailable
 from services.otc_groq import fresh
+from services.otc_grouped_cards import late_card, send_card, update_card
+from services.otc_market import ACTIVE_TIMEFRAMES, EXCLUDED_SYMBOLS, symbol_priority
 from services.otc_ml.preview import MLPreview, PreviewJournal, aligned_entry
 from services.otc_shadow_variants import pattern_directions
 from services.otc_strategies_live import evaluate_cycle

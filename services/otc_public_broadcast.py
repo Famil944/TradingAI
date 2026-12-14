@@ -1,5 +1,4 @@
 """Opt-in allowlisted public Telegram publisher. No virtual account reads or writes."""
-from services.otc_attempts import attempt_limit
 import asyncio
 import hashlib
 import json
@@ -12,8 +11,12 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from services.otc_attempts import attempt_limit
 from services.otc_public_stats import (
-    METHOD_LABELS, _attempts, main_signals, metric_units, shadow_signals,
+    METHOD_LABELS,
+    _attempts,
+    main_signals,
+    metric_units,
 )
 
 LOG = logging.getLogger(__name__)

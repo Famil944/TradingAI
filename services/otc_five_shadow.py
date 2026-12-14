@@ -1,6 +1,8 @@
 """Fresh prospective comparison; never re-label the old 3/4 cohort."""
-from services.otc_dmi_shadow import candidates as dmi_candidates, VARIANTS
-from services.otc_quality_shadow import QualityShadow, report as paired_report
+from services.otc_dmi_shadow import VARIANTS
+from services.otc_dmi_shadow import candidates as dmi_candidates
+from services.otc_quality_shadow import QualityShadow
+from services.otc_quality_shadow import report as paired_report
 
 VERSION="dmi-paired-4v5-v1"
 

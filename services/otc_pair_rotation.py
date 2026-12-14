@@ -6,13 +6,12 @@ returns never rank instruments. The caller must verify the pending journals
 again before closing a stream and must prefetch valid history for the new pair.
 """
 
-from services.otc_market import symbol_priority
-
 import math
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from services.otc_market import symbol_priority
 
 MIN_TENURE = 180
 FAIR_TENURE = 600

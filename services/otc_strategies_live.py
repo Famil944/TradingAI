@@ -4,11 +4,6 @@ Candidates are produced prospectively by the existing causal research engine.
 A candidate only becomes a LIVE forecast after Telegram confirms delivery
 *before* entry. Older research candidates remain research, never backfilled.
 """
-from services.otc_grouped_cards import send_card, update_card, late_card
-from services.otc_attempts import attempt_limit
-from services.otc_edit_retry import EditRetry, edit_unavailable
-from services.otc_market import symbol_priority, ACTIVE_TIMEFRAMES
-
 import asyncio
 import hashlib
 import json
@@ -16,22 +11,25 @@ import logging
 import math
 import sqlite3
 import time
-from datetime import datetime
-from zoneinfo import ZoneInfo
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+from services.otc_attempts import attempt_limit
 from services.otc_candidate_report import outcome as direction_outcome
 from services.otc_community_cycles import METHODS as RESEARCH_METHODS
-METHODS = dict(RESEARCH_METHODS, triple_agreement="Тройное согласование S1+S2+S5")
 from services.otc_community_cycles import VERSION as RESEARCH_VERSION
 from services.otc_delivery_guard import blocking_claim, check_data, claim, completed
-from services.otc_delivery_timing import MIN_LEAD, MAX_LEAD, in_window, send_timeout
+from services.otc_delivery_timing import MAX_LEAD, MIN_LEAD, in_window, send_timeout
+from services.otc_edit_retry import EditRetry, edit_unavailable
+from services.otc_grouped_cards import late_card, send_card, update_card
+from services.otc_live_policy import entry_allowed, live_version
+from services.otc_market import ACTIVE_TIMEFRAMES, symbol_priority
 from services.otc_public_broadcast import public_text
-from services.otc_validation_report import load
 
+METHODS = dict(RESEARCH_METHODS, triple_agreement="Тройное согласование S1+S2+S5")
 LOG = logging.getLogger(__name__)
-from services.otc_live_policy import LIVE_VERSION, entry_allowed, live_version
 RECOVERY_GRACE = 180
 POLL_INTERVAL = 1.0
 # S1-S5 have independent strategy/timeframe reservations and one live window.
@@ -250,6 +248,24 @@ def candidate_list(path, now):
     return list(unique.values())
 
 
+def settlement_prices(path, pending, now):
+    """Use the (symbol, target) index instead of decoding the whole research journal."""
+    if not path.is_file():
+        return {}
+    windows = {(r["symbol"], r["entry_at"], r["expires_at"]) for r in pending}
+    prices = {}
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        for symbol, start, end in windows:
+            for target, tick, received, price in db.execute(
+                "SELECT target,tick_at,received_at,price FROM samples "
+                "WHERE symbol=? AND target BETWEEN ? AND ? AND received_at<=?",
+                (symbol, start, end, now),
+            ):
+                if target <= tick <= received <= target + 2 and math.isfinite(price) and price > 0:
+                    prices[symbol, target] = price
+    return prices
+
+
 def _tick_outcome(prices, symbol, start, end, direction):
     start_price = prices.get((symbol, start))
     end_price = prices.get((symbol, end))
@@ -387,6 +403,11 @@ class LiveStrategyPublisher:
         if not enabled:
             return
         now = self.clock()
+        # All live entries are aligned to a minute. Avoid opening SQLite
+        # between windows, but keep the publisher and its diagnostics running.
+        if not in_window(int(now) // 60 * 60 + 60, now):
+            self._report_diagnostic()
+            return
         rows = await asyncio.to_thread(candidate_list, self.candidate_path, now)
         rows = [r for r in rows if r["experiment"]["method"] not in self.paused_methods]
         self._diagnostic["candidates"] += len(rows)
@@ -427,7 +448,7 @@ class LiveStrategyPublisher:
                     row, method, self.clock(),
                     exclusive_timeframe=True,
                 )
-            except Exception as exc:
+            except Exception:
                 self._diagnostic["claim_error"] += 1
                 LOG.exception("Strategy claim failed")
                 await asyncio.to_thread(self.journal.not_delivered, ident)
@@ -564,10 +585,7 @@ class LiveStrategyPublisher:
         pending = await asyncio.to_thread(self.journal.pending, now)
         if not pending:
             return
-        since = min(r["entry_at"] for r in pending) - 2
-        _, prices = await asyncio.to_thread(
-            load, self.candidate_path, max(0, since), now
-        )
+        prices = await asyncio.to_thread(settlement_prices, self.candidate_path, pending, now)
         for row in pending:
             try:
                 evaluator = (

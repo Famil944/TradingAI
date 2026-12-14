@@ -12,10 +12,12 @@ from pathlib import Path
 from services.otc_community_cycles import signals as community_signals
 from services.otc_delivery_guard import check_data
 from services.otc_shadow_variants import pattern_directions
-from services.otc_strategy import Candle
 from services.otc_strategies_live import (
-    RECOVERY_GRACE, _canonical_outcome, _tick_outcome,
+    RECOVERY_GRACE,
+    _canonical_outcome,
+    _tick_outcome,
 )
+from services.otc_strategy import Candle
 
 H1_SECONDS = 3600
 H1_WINDOW = (285, 300)  # 12:55:00..12:55:15 for entry at 13:00 UTC

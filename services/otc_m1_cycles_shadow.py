@@ -4,13 +4,13 @@ from pathlib import Path
 
 from services.otc_bollinger_live import quality_rejection
 from services.otc_community_cycles import signals
+from services.otc_cycle_dashboard import cycle_block, cycle_compact
 from services.otc_delivery_guard import check_data
 from services.otc_market import symbol_priority
 from services.otc_rsi_shadow import RSIShadow
 from services.otc_shadow_variants import pattern_directions
 from services.otc_strategies_live import evaluate_cycle
 from services.otc_validation_report import load
-from services.otc_cycle_dashboard import cycle_compact, cycle_block
 
 VERSION = "live-rules-m1-expiry-v1"
 METHODS = {"bb_reentry": "S2", "break_retest": "S3", "ema_pullback": "S4", "exhaustion": "S5"}

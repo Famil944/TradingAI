@@ -6,11 +6,12 @@ from pathlib import Path
 from statistics import median
 
 from services.otc_candidate_research import TickSampler
-from services.otc_m1_cycles_shadow import candidates as base_candidates, STRATEGIES
-from services.otc_rsi_shadow import RSIShadow
-from services.otc_strategy import aggregate, ema
-from services.otc_strategies_live import evaluate_cycle, RECOVERY_GRACE
+from services.otc_m1_cycles_shadow import STRATEGIES
+from services.otc_m1_cycles_shadow import candidates as base_candidates
 from services.otc_quality_recovery import load_evidence
+from services.otc_rsi_shadow import RSIShadow
+from services.otc_strategies_live import evaluate_cycle
+from services.otc_strategy import aggregate, ema
 
 VERSION = "quality-paired-3v4-v1"
 VARIANTS = {"base": "Без фильтра", "regime": "Режим рынка",
@@ -178,7 +179,8 @@ def report(root, strategy="all", now=None, *, segment="all",
                 if "otcharts_history" in sources or any((row["symbol"],row["entry_at"]+60*i) in recovered for i in range(len(states)+1)):
                     history_count += 1
                     any_history = True
-                if state == "WIN": stages[len(states)]+=1
+                if state == "WIN":
+                    stages[len(states)]+=1
                 if state in ("WIN","LOSS","DRAW"):
                     pnl += sum(row["payout"]/100 if s=="WIN" else -1 if s=="LOSS" else 0 for s in states)
             lines.append(f"×{limit}: WR {rate(c)} · ✅{c['WIN']} ❌{c['LOSS']} · ⏳{c['PENDING']} ➖{c['DRAW']} ❔{c['UNKNOWN']}")

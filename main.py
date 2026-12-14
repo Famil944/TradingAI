@@ -169,10 +169,10 @@ async def main(*, session_minutes=None, session_end=None):
     service.main_broad = broad
     broad_task = asyncio.create_task(broad.run(bot, settings.admin_chat_id))
     from services.otc_bollinger_live import BollingerCycles, CycleJournal
-    from services.otc_subscribers import SubscriberActivityMiddleware, SubscriberRelay
 
     # Only opt-in users with an active hourly session receive new forecasts.
     from services.otc_grouped_cards import GroupedCards
+    from services.otc_subscribers import SubscriberActivityMiddleware, SubscriberRelay
     bot.signal_cards = GroupedCards(ROOT / "data" / "grouped-cards.db")
     subscriber_relay = SubscriberRelay(
         ROOT,
@@ -189,21 +189,21 @@ async def main(*, session_minutes=None, session_end=None):
     service.cycle_preview = cycles
     cycle_task = asyncio.create_task(cycles.run(bot, settings.admin_chat_id))
     # Separate prospective RSI experiment; retired experiments stay disabled.
-    from services.otc_rsi_shadow import RSIShadow
-    from services.otc_exhaustion_shadow import ExhaustionShadow, ShadowObservers
-    from services.otc_m1_cycles_shadow import M1Shadow
-    from services.otc_quality_shadow import QualityShadow
-    from services.otc_dmi_shadow import DMIShadow
-    from services.otc_five_shadow import FiveShadow
-    from services.otc_squeeze_shadow import SqueezeShadow
-    from services.otc_consensus_shadow import ConsensusShadow
     from services.otc_consensus_refinement import ConsensusRefinement
-    from services.otc_pair_selection import PairSelectionShadow
-    from services.otc_selective_shadow import SelectiveShadow
+    from services.otc_consensus_shadow import ConsensusShadow
+    from services.otc_dmi_shadow import DMIShadow
+    from services.otc_exhaustion_shadow import ExhaustionShadow, ShadowObservers
     from services.otc_false_break_shadow import FalseBreakShadow
-    from services.otc_order_block_shadow import OrderBlockShadow
+    from services.otc_five_shadow import FiveShadow
     from services.otc_live_policy import PAUSED_METHODS
+    from services.otc_m1_cycles_shadow import M1Shadow
+    from services.otc_order_block_shadow import OrderBlockShadow
+    from services.otc_pair_selection import PairSelectionShadow
+    from services.otc_quality_shadow import QualityShadow
+    from services.otc_rsi_shadow import RSIShadow
     from services.otc_selected_portfolio import S5Control
+    from services.otc_selective_shadow import SelectiveShadow
+    from services.otc_squeeze_shadow import SqueezeShadow
     retired = [RSIShadow(ROOT), ExhaustionShadow(ROOT), M1Shadow(ROOT), QualityShadow(ROOT),
                DMIShadow(ROOT), FiveShadow(ROOT), SqueezeShadow(ROOT), ConsensusShadow(ROOT),
                ConsensusRefinement(ROOT, collect=False), PairSelectionShadow(ROOT),
@@ -213,7 +213,9 @@ async def main(*, session_minutes=None, session_end=None):
     from services.otc_s2_divergence import S2DivergenceShadow, S5DivergenceShadow
     divergence = S2DivergenceShadow(ROOT)
     s5_divergence = S5DivergenceShadow(ROOT)
-    service.early_observer = ShadowObservers(divergence, s5_divergence, *retired)
+    draining = [observer for observer in retired if observer.sampler.targets]
+    service.early_observer = ShadowObservers(divergence, s5_divergence, *draining)
+    del retired
     rsi_shadow_task = asyncio.create_task(service.early_observer.run(service, cycles))
     logging.getLogger(__name__).info("Selected portfolio: triple agreement + S2 + S5 live M1 x4; separate S2/S5 RSI divergence controls; retired collectors drain pending only")
     from services.otc_strategies_live import LiveStrategyPublisher

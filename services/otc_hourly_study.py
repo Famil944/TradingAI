@@ -48,9 +48,9 @@ def summarize(rows):
 
 
 def build(root,since,until,now=None):
+    from services.otc_attempts import attempt_limit
     from services.otc_public_stats import main_signals
     from services.otc_strategies_live import load_live_signals
-    from services.otc_attempts import attempt_limit
     now=time.time() if now is None else now
     root=Path(root)
     rows=main_signals(root/"data"/"bollinger-cycles.db")+load_live_signals(root/"data"/"community-live.db")
@@ -96,7 +96,8 @@ if __name__=="__main__":
     if until<since or until>time.time():
         parser.error("Require since <= until <= now")
     data=build(ROOT,since,until)
-    folder=ROOT/"logs"/"hourly-study";folder.mkdir(parents=True,exist_ok=True)
+    folder=ROOT/"logs"/"hourly-study"
+    folder.mkdir(parents=True,exist_ok=True)
     destination=folder/(end.strftime("%Y-%m-%d")+".json")
     destination.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
     print(destination)

@@ -1,26 +1,39 @@
 """Subscriber read-only menus and owner-only suggestion moderation."""
-from services.otc_live_policy import PAUSED_METHODS, PAUSE_NOTICE, ACTIVE_METHODS, LIVE_VERSION, SCHEDULE_NOTICE, live_version
 import asyncio
 import time
-from html import escape
 from datetime import datetime
 from functools import lru_cache
+from html import escape
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router, types
-from aiogram.filters import Command
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove
+from aiogram.filters import Command
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    ReplyKeyboardRemove,
+)
 
 from bot import otc_commands
 from config.settings import ROOT, settings
-from services.otc_feedback import FeedbackStore, LABELS, STATUSES
+from services.otc_feedback import LABELS, STATUSES, FeedbackStore
+from services.otc_live_policy import (
+    ACTIVE_METHODS,
+    PAUSE_NOTICE,
+    PAUSED_METHODS,
+    SCHEDULE_NOTICE,
+    live_version,
+)
+from services.otc_live_policy import LIVE_VERSION as LIVE_VERSION
+from services.otc_public_stats import (
+    METHOD_LABELS,
+    describe,
+    main_signals,
+)
+from services.otc_strategies_live import load_live_signals
 from services.otc_subscribers import Subscribers
 from services.otc_winrate_reset import WinrateReset
-from services.otc_strategies_live import load_live_signals
-from services.otc_public_stats import (
-    METHOD_LABELS, describe, main_signals, metrics,
-)
 
 router = Router(name="community")
 MZ = ZoneInfo("Europe/Moscow")

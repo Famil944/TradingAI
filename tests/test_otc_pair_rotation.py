@@ -218,12 +218,14 @@ class PairRotationRuntimeTests(unittest.IsolatedAsyncioTestCase):
         opened = []
         next_stream = asyncio.Event()
         blocking = asyncio.Event()
+        refreshed = asyncio.Event()
 
         async def ticks(symbols):
             current[0] += 1
             highest[0] = max(highest[0], current[0])
             opened.append(tuple(symbols))
             try:
+                await refreshed.wait()
                 yield Tick(symbols[0], self.now[0], 1)
                 if len(opened) == 2:
                     next_stream.set()
@@ -232,7 +234,14 @@ class PairRotationRuntimeTests(unittest.IsolatedAsyncioTestCase):
                 current[0] -= 1
 
         self.provider.ticks = ticks
-        async def pause_refresh(*_):
+        current_asset = asset("A", 91, self.now[0])
+        retained = []
+        async def pause_refresh(active, chosen):
+            if "B" in chosen:
+                active["A"] = current_asset
+                refreshed.set()
+            else:
+                retained.append(active["A"])
             await blocking.wait()
 
         self.session._refresh_stream_assets = pause_refresh
@@ -247,6 +256,7 @@ class PairRotationRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("C", history)
             self.assertNotIn("B", history)
             self.assertEqual(self.session.active_symbols, ("A", "C"))
+            self.assertEqual(retained, [current_asset])
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)

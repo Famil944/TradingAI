@@ -5,7 +5,6 @@ may verify deterministic arithmetic after prices are recovered, but its answer
 never supplies prices and never creates a trading signal.
 """
 
-from services.otc_attempts import attempt_limit
 import asyncio
 import json
 import logging
@@ -15,6 +14,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+from services.otc_attempts import attempt_limit
 from services.otc_strategies_live import (
     LiveStrategyJournal,
     direction_outcome,

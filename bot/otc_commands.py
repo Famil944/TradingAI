@@ -315,6 +315,10 @@ def panel_text():
     lines.append(f"Котировки: {age:.0f} с назад" if age is not None and age >= 0 else "Котировки: нет данных")
     frames = getattr(service, "timeframes", ()) if running else choices.get(settings.admin_chat_id, TIMEFRAMES)
     lines.append("Экспирации: " + (", ".join(f"M{x // 60}" for x in frames) or "не выбраны"))
+    if running and hasattr(service, "usage_text"):
+        usage = service.usage_text()
+        if usage:
+            lines.append(usage)
     relay = getattr(getattr(service, "cycle_preview", None), "subscriber_relay", None)
     if relay is not None:
         counts = relay.store.dashboard_counts()
@@ -642,7 +646,11 @@ async def callback(query: types.CallbackQuery):
         ]))
         return
     if action in ("s2divergence", "s5divergence"):
-        from services.otc_s2_divergence import report, S2DivergenceShadow, S5DivergenceShadow
+        from services.otc_s2_divergence import (
+            S2DivergenceShadow,
+            S5DivergenceShadow,
+            report,
+        )
         await query.answer()
         text = await asyncio.to_thread(report, ROOT, observer_type=S5DivergenceShadow if action == "s5divergence" else S2DivergenceShadow)
         await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -663,7 +671,7 @@ async def callback(query: types.CallbackQuery):
                           reply_markup=InlineKeyboardMarkup(inline_keyboard=archive_rows()))
         return
     if action in ("quality", "dmiquality", "fivequality", "squeezequality", "consensusquality", "combinations", "entrylag", "refinement", "refinecollect", "refinevalidate", "repeatchecks", "structureexit", "pairselection", "singleentry", "selective", "falsebreak", "orderblock"):
-        from services.otc_quality_shadow import report, STRATEGIES
+        from services.otc_quality_shadow import STRATEGIES, report
         if action == "orderblock":
             from services.otc_order_block_shadow import report
         elif action == "falsebreak":
@@ -695,7 +703,7 @@ async def callback(query: types.CallbackQuery):
         elif action == "consensusquality":
             from services.otc_consensus_shadow import report
         elif action == "squeezequality":
-            from services.otc_squeeze_shadow import report, STRATEGIES
+            from services.otc_squeeze_shadow import STRATEGIES, report
         if len(parts) != 4 or parts[2] not in ("all",)+STRATEGIES or parts[3] not in ("all","nearhour"):
             await query.answer("Неизвестный выбор")
             return
@@ -709,7 +717,7 @@ async def callback(query: types.CallbackQuery):
              InlineKeyboardButton(text="◀ Меню", callback_data="c:home")]]))
         return
     if action == "m1shadow":
-        from services.otc_m1_cycles_shadow import report, STRATEGIES
+        from services.otc_m1_cycles_shadow import STRATEGIES, report
         selected = parts[2] if len(parts) == 3 else "all"
         if selected not in ("all",) + STRATEGIES:
             await query.answer("Неизвестная стратегия")
