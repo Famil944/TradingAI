@@ -633,6 +633,15 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
+    if action == "searchshadow":
+        from services.otc_search_shadow import report
+        await query.answer()
+        text = await asyncio.to_thread(report, ROOT)
+        await render_menu(query.message, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔄 Обновить", callback_data="otc:searchshadow"),
+             InlineKeyboardButton(text="◀ Лаборатория", callback_data="otc:lab:S2")],
+        ]))
+        return
     if action == "lab":
         from services.otc_lab import MODELS, report
         model = parts[2] if len(parts) == 3 and parts[2] in MODELS else "S2"
@@ -643,6 +652,7 @@ async def callback(query: types.CallbackQuery):
                                   callback_data=f"otc:lab:{name}") for name in MODELS],
             [InlineKeyboardButton(text="🔄 Обновить", callback_data=f"otc:lab:{model}"),
              InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
+            [InlineKeyboardButton(text="🔎 После WIN и вне пятёрки", callback_data="otc:searchshadow")],
         ]))
         return
     if action in ("s2divergence", "s5divergence"):

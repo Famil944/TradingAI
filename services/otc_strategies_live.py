@@ -383,6 +383,7 @@ class LiveStrategyPublisher:
         self.divergence_observer = None
         self.s5_divergence_observer = None
         self.lab = None
+        self.search = None
         self.session = None
         self._diagnostic = {key: 0 for key in (
             "candidates", "timeframe", "stale_or_timing", "reserved_duplicate", "schedule",
@@ -467,6 +468,11 @@ class LiveStrategyPublisher:
                     LOG.exception("OTC overlap inspection failed")
                     conflict = None
                 if conflict:
+                    if self.search is not None:
+                        try:
+                            await asyncio.to_thread(self.search.after_win, row, conflict, now)
+                        except Exception:
+                            LOG.exception("Post-win observation missed")
                     remaining = max(0, conflict["expires_at"] - self.clock())
                     clock_msk = ZoneInfo("Europe/Moscow")
                     entry_msk = datetime.fromtimestamp(
@@ -602,6 +608,9 @@ class LiveStrategyPublisher:
                         sources, state, now
                     )
                     if state != "PENDING" and attempts:
+                        if (self.search is not None and row["outcome"] == "PENDING"
+                                and state in ("WIN", "LOSS") and now <= row["expires_at"] + 60):
+                            self.search.wake = now
                         await asyncio.to_thread(
                             completed,
                             self.root / "data" / "signal-delivery.db",

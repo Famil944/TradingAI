@@ -224,6 +224,14 @@ async def main(*, session_minutes=None, session_end=None):
     )
     strategy_engine.divergence_observer = divergence
     strategy_engine.s5_divergence_observer = s5_divergence
+    search_task = None
+    try:
+        from services.otc_search_shadow import Search
+        search = await asyncio.to_thread(Search, ROOT)
+        search_task = asyncio.create_task(search.run(service, OTChartsProvider(settings.otcharts_api_key)))
+        strategy_engine.search = search
+    except Exception:
+        logging.getLogger(__name__).exception("Shadow search unavailable, live signals unchanged")
     service.live_strategies = strategy_engine
     strategy_task = asyncio.create_task(
         strategy_engine.run(bot, settings.admin_chat_id, service, cycles)
@@ -294,6 +302,9 @@ async def main(*, session_minutes=None, session_end=None):
         await asyncio.gather(rsi_shadow_task, return_exceptions=True)
         strategy_task.cancel()
         await asyncio.gather(strategy_task, return_exceptions=True)
+        if search_task is not None:
+            search_task.cancel()
+            await asyncio.gather(search_task, return_exceptions=True)
         subscriber_task.cancel()
         await asyncio.gather(subscriber_task, return_exceptions=True)
         if public_task is not None:
