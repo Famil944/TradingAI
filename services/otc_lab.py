@@ -30,6 +30,32 @@ def local(timestamp):
     return datetime.fromtimestamp(timestamp, MSK)
 
 
+def countertrend_risk(closed, cutoff, direction):
+    """Frozen hypothesis v1. Missing bars never count as a pass."""
+    bars = closed[-31:]
+    if len(bars) != 31 or direction not in ("UP", "DOWN"):
+        return None
+    for i, b in enumerate(bars):
+        if b.time != cutoff - (31 - i) * 60:
+            return None
+        if not all(math.isfinite(x) for x in (b.open, b.high, b.low, b.close)):
+            return None
+        if not 0 < b.low <= min(b.open, b.close) <= max(b.open, b.close) <= b.high:
+            return None
+    tr = [max(b.high, a.close) - min(b.low, a.close) for a, b in zip(bars, bars[1:])]
+    typical = median(tr[-21:-1])
+    if typical <= 0:
+        return None
+    sign = 1 if direction == "UP" else -1
+    moves = [sign * (bars[-1].close - bars[-1 - n].close) for n in (5, 15, 30)]
+    return dict(
+        flagged=all(m < 0 for m in moves) and tr[-1] <= typical,
+        moves=moves,
+        last_range=tr[-1],
+        median_range=typical,
+    )
+
+
 def features(minutes, entry, direction):
     cutoff = entry - 60
     bars = [b for b in minutes if b.time + 60 <= cutoff][-760:]
@@ -42,6 +68,7 @@ def features(minutes, entry, direction):
         trend=None,
         bounce=None,
         hours=local(entry).hour not in (0, 8, 19),
+        countertrend_v1=countertrend_risk(bars, cutoff, direction),
     )
     if dmi:
         against = dmi["minus"] > dmi["plus"] if up else dmi["plus"] > dmi["minus"]
@@ -91,6 +118,7 @@ class Lab:
                 "CREATE TABLE IF NOT EXISTS epoch(id INTEGER PRIMARY KEY,started REAL)"
             )
             db.execute("INSERT OR IGNORE INTO epoch VALUES(1,?)", (started,))
+            db.execute("INSERT OR IGNORE INTO epoch VALUES(2,?)", (started,))
             db.execute(
                 "CREATE TABLE IF NOT EXISTS observations(signal_id TEXT PRIMARY KEY,payload TEXT NOT NULL)"
             )
@@ -225,6 +253,39 @@ def diagnostics(rows):
     return "\n".join(lines) if losses else "\n".join(lines[:-1])
 
 
+def protection_report(rows, started):
+    fresh = [r for r in rows if r["sent_at"] >= started]
+    measured = [
+        r
+        for r in fresh
+        if r["lab"].get("countertrend_v1") is not None
+        and r["lab"]["observed"] >= started
+    ]
+    kept = [r for r in measured if not r["lab"]["countertrend_v1"]["flagged"]]
+    skipped = [r for r in measured if r["lab"]["countertrend_v1"]["flagged"]]
+
+    def line(label, group):
+        c = Counter(r["outcome"] for r in group)
+        n = c["WIN"] + c["LOSS"]
+        wr = f"{100 * c['WIN'] / n:.1f}%" if n else "—"
+        first = Counter(r["attempts"][0] for r in group if r["attempts"])
+        return (
+            f"{label} · {wr} ✅{c['WIN']} ❌{c['LOSS']} ➖{c['DRAW']} "
+            f"⏳{c['PENDING']} ❔{c['UNKNOWN']} · первый {first['WIN']}/{first['LOSS']}"
+        )
+
+    return "\n".join(
+        [
+            f"🛡 Трио · против движения 5/15/30 мин · с {local(started):%d.%m %H:%M} МСК",
+            "Отсев при диапазоне свечи не выше медианы 20 предыдущих. Только тест.",
+            line("Контроль", measured),
+            line("Остались бы", kept),
+            line("Пропустили бы", skipped),
+            f"Без замера {len(fresh) - len(measured)} · первый вход в формате победы/поражения",
+        ]
+    )
+
+
 def report(root, model="S2", now=None):
     from services.otc_strategies_live import load_live_signals
 
@@ -234,6 +295,7 @@ def report(root, model="S2", now=None):
     try:
         with closing(read(root / "data" / FILE)) as db:
             started = db.execute("SELECT started FROM epoch WHERE id=1").fetchone()[0]
+            protection = db.execute("SELECT started FROM epoch WHERE id=2").fetchone()
             evidence = {
                 i: json.loads(p)
                 for i, p in db.execute("SELECT signal_id,payload FROM observations")
@@ -278,6 +340,8 @@ def report(root, model="S2", now=None):
         f"Все модели · {len(counts)} уникальных входов\n{model} · отправлено {len(rows)}, без замера {sum(not r['lab'] for r in rows)}",
         "Контроль · все сигналы модели\n" + stats(rows)[0],
     ]
+    if model == "Трио" and protection:
+        lines.append(protection_report(rows, protection[0]))
     for k, title in TESTS.items():
         if k == "hours" and model != "S2":
             continue

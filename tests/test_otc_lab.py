@@ -137,3 +137,46 @@ def test_lab_navigation(tmp_path, monkeypatch):
             call.kwargs["reply_markup"].inline_keyboard[1][0].callback_data
             == query.data
         )
+
+
+def test_countertrend_closed_only_mirrored_and_gap():
+    bars = [Candle(60 * i, 100 - i, 101 - i, 99 - i, 100 - i) for i in range(31)]
+    entry = 1920
+    assert features(bars, entry, "UP")["countertrend_v1"]["flagged"]
+    assert not features(bars, entry, "DOWN")["countertrend_v1"]["flagged"]
+    assert features(bars + [Candle(1860, 1, 1, 1, 1)], entry, "UP")["countertrend_v1"][
+        "flagged"
+    ]
+    assert features(bars[:8] + bars[9:], entry, "UP")["countertrend_v1"] is None
+    bars[-1] = Candle(1800, 70, 75, 69, 70)
+    assert not features(bars, entry, "UP")["countertrend_v1"]["flagged"]
+    rising = [Candle(60 * i, 100 + i, 101 + i, 99 + i, 100 + i) for i in range(31)]
+    assert features(rising, entry, "DOWN")["countertrend_v1"]["flagged"]
+
+
+def test_countertrend_is_prospective_and_paired(tmp_path):
+    pub = LiveStrategyPublisher(tmp_path, clock=lambda: 1001)
+    lab = Lab(tmp_path, 990)
+    for i, entry in enumerate([900, 1200, 1500, 1800]):
+        when = entry - 20
+        ident = pub.journal.reserve(
+            candidate(entry_at=entry, expires_at=entry + 240, observed_at=when), when
+        )
+        pub.journal.sent(ident, when + 1, i + 1)
+        result = ["LOSS"] * 4 if i == 1 else ["WIN"]
+        pub.journal.save_outcome(ident, result, [], result[-1], entry + 241)
+        bars = [
+            Candle(entry - 1920 + 60 * j, 100 - j, 101 - j, 99 - j, 100 - j)
+            for j in range(31)
+        ]
+        if i == 2:
+            bars[-1] = Candle(entry - 120, 70, 75, 69, 70)
+        if i != 3:
+            lab.record(ident, entry, "UP", bars, when, when, when)
+    Lab(tmp_path, 2200)
+    text = report(tmp_path, "Трио", 2300)
+    assert "Контроль · 50.0% ✅1 ❌1" in text
+    assert "Остались бы · 100.0% ✅1 ❌0" in text
+    assert "Пропустили бы · 0.0% ✅0 ❌1" in text
+    assert "Без замера 1" in text
+    assert "Пропустили бы" not in report(tmp_path, "S2", 2300)
