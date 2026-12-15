@@ -58,6 +58,29 @@ def report(root, now=None):
         ).fetchone():
             return "Тесты ещё не запущены."
         started = db.execute("SELECT started FROM watch_epoch").fetchone()[0]
+        priority = []
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='priority_epoch'"
+        ).fetchone():
+            since = db.execute("SELECT started FROM priority_epoch").fetchone()[0]
+            ready, done, matches = db.execute(
+                """SELECT count(*),count(checked),coalesce(sum(confirmed),0)
+                   FROM watchlist WHERE observed>=? AND entry_at<=?""",
+                (since, now),
+            ).fetchone()
+            priority.append(
+                f"С приоритетом с {datetime.fromtimestamp(since, MSK):%d.%m %H:%M} · проверено {done}/{ready} · совпало {matches}"
+            )
+            misses = db.execute(
+                """SELECT coalesce(s.reason,'нет записи'),count(*) FROM watchlist w
+                   LEFT JOIN watch_skips s USING(entry_at)
+                   WHERE w.observed>=? AND w.entry_at<=? AND w.checked IS NULL GROUP BY 1""",
+                (since, now),
+            ).fetchall()
+            if misses:
+                priority.append(
+                    "Пропуски · " + " · ".join(f"{reason} {n}" for reason, n in misses)
+                )
         total, checked, confirmed = db.execute(
             "SELECT count(*),count(checked),coalesce(sum(confirmed),0) FROM watchlist"
         ).fetchone()
@@ -117,6 +140,7 @@ def report(root, now=None):
             f"Предварительно {total} · проверено {checked} · совпало {confirmed}",
             f"Дополнительно к {len(live)} тройкам основы · {sum(extra.values())}",
             summary(extra),
+            *priority,
             "Эти тройки уже входят в «Вне пятёрки». Итог по открытиям свечей.",
             "S2 сравнивается без пересечений внутри каждой группы. Пропуски и ничьи исключены из WR.",
         ]

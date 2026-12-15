@@ -101,6 +101,8 @@ class Search:
             CREATE TABLE IF NOT EXISTS watch_epoch(id INTEGER PRIMARY KEY,started REAL);
             CREATE TABLE IF NOT EXISTS watchlist(entry_at INTEGER PRIMARY KEY,symbol TEXT,
                 direction TEXT,observed REAL,checked REAL,confirmed INTEGER);
+            CREATE TABLE IF NOT EXISTS priority_epoch(id INTEGER PRIMARY KEY,started REAL);
+            CREATE TABLE IF NOT EXISTS watch_skips(entry_at INTEGER PRIMARY KEY,reason TEXT);
             CREATE TABLE IF NOT EXISTS trials(
             kind TEXT, strategy TEXT, symbol TEXT, entry_at INTEGER,
             direction TEXT, observed REAL, outcome TEXT DEFAULT 'PENDING',
@@ -108,6 +110,7 @@ class Search:
             """)
             db.execute("INSERT OR IGNORE INTO epoch VALUES(1,?)", (clock(),))
             db.execute("INSERT OR IGNORE INTO watch_epoch VALUES(1,?)", (clock(),))
+            db.execute("INSERT OR IGNORE INTO priority_epoch VALUES(1,?)", (clock(),))
             self.started = db.execute("SELECT started FROM epoch").fetchone()[0]
             self.seen = dict(
                 db.execute(
@@ -190,12 +193,21 @@ class Search:
                 (now, now - 90),
             ).fetchone()
 
+    def skip(self, entry, reason):
+        with closing(sqlite3.connect(self.path, timeout=0.4)) as db, db:
+            db.execute(
+                "INSERT OR REPLACE INTO watch_skips VALUES(?,?)", (entry, reason)
+            )
+
     def charge(self, now, symbol, kind):
         with closing(sqlite3.connect(self.path, timeout=0.4)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute(
-                "SELECT count(*) FROM calls WHERE at>?", (now - 3600,)
-            ).fetchone()[0] >= (40 if kind == "watch" else 45):
+            if (
+                db.execute(
+                    "SELECT count(*) FROM calls WHERE at>?", (now - 3600,)
+                ).fetchone()[0]
+                >= {"scan": 42, "watch": 43, "result": 45}[kind]
+            ):
                 return False
             db.execute("INSERT INTO calls VALUES(?,?,?)", (now, symbol, kind))
             return True
@@ -228,51 +240,79 @@ class Search:
         ):
             return
         entry = int(now // 60) * 60 + 60
+        target = (
+            await asyncio.to_thread(self.followup, entry)
+            if entry_allowed(entry)
+            else None
+        )
         due = await asyncio.to_thread(self.due, now)
         if due:
-            symbol, kind = due[0], "result"
-        else:
-            if not entry_allowed(entry):
+            await self.fetch(session, provider, entry, due[0], "result")
+            if not target:
                 return
-            gap = now // 60 - self.last // 60
-            if gap < 1:
+            now = self.clock()
+        if not entry_allowed(entry):
+            return
+        if target:
+            try:
+                reason = await self.fetch(
+                    session, provider, entry, target[0], "watch", target[1]
+                )
+            except Exception:
+                await asyncio.to_thread(self.skip, entry, "ошибка запроса или расчёта")
+                raise
+            if reason is None:
                 return
-            # Only use a spare minute. Regular scans and settlements take priority.
-            follow = gap == 1 and self.wake <= self.last
-            target = await asyncio.to_thread(self.followup, entry) if follow else None
-            if follow and not target:
+            await asyncio.to_thread(self.skip, entry, reason)
+            if due or reason != "пара недоступна":
                 return
-            asset = next_symbol(
-                (
-                    a
-                    for a in session.provider.catalogue.values()
-                    if not target or a.symbol == target[0]
-                ),
-                session.active_symbols,
-                session.provider.closed_symbols,
-                self.seen,
-                now,
-            )
-            if not asset:
-                return
-            symbol, kind = asset.symbol, "watch" if follow else "scan"
-        plan = await provider.usage()
+        if now // 60 - self.last // 60 < (1 if self.wake > self.last else 2):
+            return
+        asset = next_symbol(
+            session.provider.catalogue.values(),
+            session.active_symbols,
+            session.provider.closed_symbols,
+            self.seen,
+            now,
+        )
+        if asset:
+            await self.fetch(session, provider, entry, asset.symbol, "scan")
+
+    async def fetch(self, session, provider, entry, symbol, kind, expected=None):
         now = self.clock()
         if (
-            not quota_ok(plan, now, session.config)
-            or now >= entry - 32
+            now >= entry - 32
             or not session.running()
+            or session.transport != "live"
+            or session.last_tick is None
+            or not 0 <= now - session.last_tick <= 8
         ):
-            return
+            return "окно или поток"
+        if kind == "watch":
+            asset = session.provider.catalogue.get(symbol)
+            if not asset or not next_symbol(
+                [asset],
+                session.active_symbols,
+                session.provider.closed_symbols,
+                {},
+                now,
+            ):
+                return "пара недоступна"
+        plan = await provider.usage()
+        now = self.clock()
+        if not quota_ok(plan, now, session.config):
+            return "дневной резерв"
+        if now >= entry - 32 or not session.running():
+            return "окно или поток"
         if not await asyncio.to_thread(self.charge, now, symbol, kind):
-            return
+            return "часовой лимит"
         if kind != "result":
             provider.closed_symbols.discard(symbol)
         if kind == "scan":
             self.last = now
             self.seen[symbol] = now
         bars = await provider.candles(symbol, now)
-        if due:
+        if kind == "result":
             await asyncio.to_thread(self.settle, symbol, bars, self.clock())
             return
         signals = await asyncio.to_thread(opportunities, bars, entry)
@@ -282,7 +322,7 @@ class Search:
                 signals = {
                     k: v
                     for k, v in signals.items()
-                    if k == "triple_agreement" and v == target[1]
+                    if k == "triple_agreement" and v == expected
                 }
         elif signals is not None:
             prediction = watch(candles(bars, entry - 60), entry - 60)
@@ -296,7 +336,7 @@ class Search:
             or session.last_tick is None
             or not 0 <= observed - session.last_tick <= 8
         ):
-            return
+            return "неполные свечи" if signals is None else "данные или время"
         fresh = session.provider.catalogue.get(symbol)
         if fresh and next_symbol(
             [fresh],
@@ -315,6 +355,9 @@ class Search:
                 prediction=prediction,
                 follow=kind == "watch",
             )
+
+            return None
+        return "пара недоступна после запроса"
 
     async def run(self, session, provider):
         last_slot = None

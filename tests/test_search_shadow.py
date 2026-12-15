@@ -130,14 +130,19 @@ def test_budget_and_external_settlement(tmp_path):
         await restarted.step(session, api)
         assert "S5 · 100.0% · ✅1 ❌0" in report(tmp_path, now[0])
         assert not (tmp_path / "data/community-live.db").exists()
-        for i in range(42):
+        for i in range(39):
             assert restarted.charge(now[0], "C", "scan")
         assert not restarted.charge(now[0], "C", "scan")
+        assert restarted.charge(now[0], "C", "watch")
+        assert not restarted.charge(now[0], "C", "watch")
+        assert restarted.charge(now[0], "C", "result")
+        assert restarted.charge(now[0], "C", "result")
+        assert not restarted.charge(now[0], "C", "result")
 
     asyncio.run(run())
 
 
-def test_recheck_only_in_spare_minute_and_only_triple(tmp_path):
+def test_recheck_beats_wake_and_only_counts_triple(tmp_path):
     import sqlite3
 
     from services.otc_rebound_report import report as lab_report
@@ -174,6 +179,8 @@ def test_recheck_only_in_spare_minute_and_only_triple(tmp_path):
             patch("services.otc_search_shadow.watch", return_value="UP"),
         ):
             for t in (36007, 36067, 36127):
+                if t == 36067:
+                    engine.wake = 36042
                 now[0] = t
                 session.last_tick = t - 1
                 session.provider.catalogue = {
@@ -190,5 +197,56 @@ def test_recheck_only_in_spare_minute_and_only_triple(tmp_path):
         )
         assert "✅1 ❌0" in lab_report(tmp_path, 36500)
         assert not (tmp_path / "data/community-live.db").exists()
+
+    asyncio.run(run())
+
+
+def test_followup_after_settlement_respects_deadline_and_records_miss(tmp_path):
+    from services.otc_rebound_report import report as lab_report
+
+    async def run():
+        now = [35000]
+        engine = Search(tmp_path, clock=lambda: now[0])
+        api = SimpleNamespace(
+            usage=AsyncMock(
+                return_value=SimpleNamespace(remaining=6000, per="day", resets=86400)
+            ),
+            candles=AsyncMock(return_value=[]),
+            closed_symbols=set(),
+        )
+        session = SimpleNamespace(
+            running=lambda: True,
+            transport="live",
+            last_tick=36006,
+            active_symbols=("A",),
+            provider=SimpleNamespace(catalogue={}, closed_symbols=set()),
+            config=SimpleNamespace(
+                catalogue_refresh_seconds=45, pair_rotation_quota_reserve=100
+            ),
+        )
+        with patch(
+            "services.otc_search_shadow.opportunities",
+            return_value={"triple_agreement": "DOWN"},
+        ):
+            for t in (36007, 36127):
+                now[0] = t
+                session.last_tick = t - 1
+                session.provider.catalogue = {
+                    "B": Asset("B", True, True, 92, None, "B", t - 1)
+                }
+                engine.save("outside", t - 7, "B", {}, t - 53, prediction="UP")
+                engine.save("outside", t - 367, "C", {"exhaustion": "UP"}, t - 420)
+                if t == 36127:
+
+                    def delayed(*args):
+                        now[0] += 23
+                        return []
+
+                    api.candles.side_effect = delayed
+                await engine.step(session, api)
+        assert [x.args[0] for x in api.candles.await_args_list] == ["C", "B", "C"]
+        msg = lab_report(tmp_path, 36200)
+        assert "проверено 1/2 · совпало 0" in msg
+        assert "окно или поток 1" in msg
 
     asyncio.run(run())
