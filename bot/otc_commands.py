@@ -633,8 +633,10 @@ async def callback(query: types.CallbackQuery):
             [InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
         ]))
         return
-    if action in ("searchshadow", "rebound"):
-        if action == "rebound":
+    if action in ("searchshadow", "rebound", "risklab"):
+        if action == "risklab":
+            from services.otc_risk_lab import report
+        elif action == "rebound":
             from services.otc_rebound_report import report
         else:
             from services.otc_search_shadow import report
@@ -657,6 +659,7 @@ async def callback(query: types.CallbackQuery):
              InlineKeyboardButton(text="◀ Меню", callback_data="c:home")],
             [InlineKeyboardButton(text="🔎 После WIN и вне пятёрки", callback_data="otc:searchshadow")],
             [InlineKeyboardButton(text="🧪 Отскок и поиск троек", callback_data="otc:rebound")],
+            [InlineKeyboardButton(text="📉 Риск полного проигрыша", callback_data="otc:risklab")],
         ]))
         return
     if action in ("s2divergence", "s5divergence"):

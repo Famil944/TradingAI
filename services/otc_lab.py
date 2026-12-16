@@ -1,6 +1,7 @@
 """Prospective analysis of published forecasts. No trading or publication gates."""
 
 import json
+import logging
 import math
 import sqlite3
 import time
@@ -14,6 +15,7 @@ from zoneinfo import ZoneInfo
 from services.otc_consensus_refinement import money
 from services.otc_dmi_shadow import dmi_features
 from services.otc_live_policy import live_version
+from services.otc_risk_lab import TickBuffer, assess, daily_model
 from services.otc_strategy import aggregate
 
 MSK = ZoneInfo("Europe/Moscow")
@@ -111,6 +113,7 @@ def features(minutes, entry, direction):
 
 class Lab:
     def __init__(self, root, started):
+        self.ticks = TickBuffer()
         self.path = Path(root) / "data" / FILE
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=1)) as db, db:
@@ -119,11 +122,21 @@ class Lab:
             )
             db.execute("INSERT OR IGNORE INTO epoch VALUES(1,?)", (started,))
             db.execute("INSERT OR IGNORE INTO epoch VALUES(2,?)", (started,))
+            db.execute("INSERT OR IGNORE INTO epoch VALUES(3,?)", (started,))
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS risk_models(day INTEGER,version TEXT,payload TEXT,PRIMARY KEY(day,version))"
+            )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS observations(signal_id TEXT PRIMARY KEY,payload TEXT NOT NULL)"
             )
+        try:
+            daily_model(self.path, started)
+        except Exception:
+            logging.getLogger(__name__).exception("Risk training deferred")
 
-    def record(self, ident, entry, direction, minutes, observed, quote, selected):
+    def record(
+        self, ident, entry, direction, minutes, observed, quote, selected, ticks=()
+    ):
         if not entry - 60 <= observed < entry:
             return
         data = features(minutes, entry, direction)
@@ -132,6 +145,12 @@ class Lab:
             quote_age=observed - quote if quote is not None else None,
             tenure=observed - selected if selected is not None else None,
         )
+        try:
+            data["risk"] = assess(
+                data, entry, direction, minutes, ticks, daily_model(self.path, observed)
+            )
+        except Exception:
+            logging.getLogger(__name__).exception("Risk experiment unavailable")
         with closing(sqlite3.connect(self.path, timeout=0.5)) as db, db:
             db.execute(
                 "INSERT OR IGNORE INTO observations VALUES(?,?)",

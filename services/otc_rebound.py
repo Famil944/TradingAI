@@ -6,10 +6,10 @@ from statistics import mean, median, pstdev
 VERSION = "rebound-watch-m1-v1"
 
 
-def candles(minutes, cutoff):
+def candles(minutes, cutoff, size=25):
     return [
         dict(time=b.time, open=b.open, high=b.high, low=b.low, close=b.close)
-        for b in [x for x in minutes if x.time + 60 <= cutoff][-25:]
+        for b in [x for x in minutes if x.time + 60 <= cutoff][-size:]
     ]
 
 

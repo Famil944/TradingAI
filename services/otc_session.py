@@ -1174,6 +1174,12 @@ class OTCSession:
                             # backward after a newer valid tick for A.
                             self.last_tick = max(self.last_tick or tick.time, tick.time)
                             self._quotes[tick.symbol] = tick.time
+                            lab = getattr(getattr(self, "live_strategies", None), "lab", None)
+                            if lab is not None and hasattr(lab, "ticks"):
+                                try:
+                                    lab.ticks.add(tick, now)
+                                except Exception:
+                                    logger.exception("Lab tick skipped")
                             if self._repair_waiting and now >= self._repair_retry_at:
                                 self._queue_history_repair(None, history, repair_tasks)
                             self._record_tick_diagnostic(tick.symbol, now, accepted=True)

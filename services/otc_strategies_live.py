@@ -510,7 +510,8 @@ class LiveStrategyPublisher:
                     symbol = row["symbol"]
                     frozen = (ident, row["entry_at"], row["direction"], tuple(history[symbol]),
                               self.clock(), quotes.get(symbol),
-                              getattr(self.session, "_rotation_selected_at", {}).get(symbol))
+                              getattr(self.session, "_rotation_selected_at", {}).get(symbol),
+                              self.lab.ticks.freeze(symbol))
                 except Exception:
                     LOG.exception("Lab snapshot missed")
             from services.otc_public_stats import METHOD_LABELS
